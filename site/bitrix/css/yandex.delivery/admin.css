@@ -1,0 +1,19 @@
+.b-log-icon {
+	display: inline-block;
+	vertical-align: middle;
+
+	position: relative;
+	top: -1px;
+
+	margin-right: 4px;
+}
+#CONFORMITY_STATUS_edit_table select
+{
+	resize: vertical;
+	height: 250px;
+}
+#CONFORMITY_STATUS_edit_table select option[disabled] {
+	/* color: black; */
+	background-color: #e4cda2;
+	display: none;
+}

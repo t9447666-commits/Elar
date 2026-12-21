@@ -1,0 +1,47 @@
+<?if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) die();?>
+<?$APPLICATION->IncludeComponent(
+	"aspro:catalog.delivery.max", 
+	".default", 
+	array(
+		"COMPONENT_TEMPLATE" => ".default",
+		"SET_PAGE_TITLE" => "Y",
+		"DELIVERY_NO_SESSION" => "Y",
+		"DELIVERY_WITHOUT_PAY_SYSTEM" => "Y",
+		"PAY_FROM_ACCOUNT" => "N",
+		"SPOT_LOCATION_BY_GEOIP" => "Y",
+		"USE_LAST_ORDER_DATA" => "Y",
+		"USE_PROFILE_LOCATION" => "N",
+		"SAVE_IN_SESSION" => "Y",
+		"CALCULATE_EACH_DELIVERY_WITH_EACH_PAYSYSTEM" => "Y",
+		"SHOW_LOCATION_SOURCE" => "N",
+		"CHANGEABLE_FIELDS" => array(
+			0 => "LOCATION",
+			1 => "QUANTITY",
+			2 => "ADD_BASKET",
+		),
+		"SHOW_DELIVERY_PARENT_NAMES" => "Y",
+		"SHOW_MESSAGE_ON_CALCULATE_ERROR" => "Y",
+		"PREVIEW_SHOW_DELIVERY_PARENT_ID" => array(
+			0 => "46",
+		),
+		"PRODUCT_ID" => $productId,
+		"PRODUCT_QUANTITY" => $quantity,
+		"LOCATION_CODE" => "",
+		"USER_PROFILE_ID" => "",
+		"PERSON_TYPE_ID" => "",
+		"PAY_SYSTEM_ID" => "",
+		"DELIVERY_ID" => "",
+		"ADD_BASKET" => "N",
+		"BUYER_STORE_ID" => "",
+		"USE_CUSTOM_MESSAGES" => "Y",
+		"COMPOSITE_FRAME_MODE" => "A",
+		"COMPOSITE_FRAME_TYPE" => "AUTO",
+		"MESS_DELIVERY_PAGE_TITLE" => "Расчет доставки",
+		"MESS_DELIVERY_DETAIL_TITLE" => "Стоимость доставки <span>в </span>#LOCATION_NAME#",
+		"MESS_DELIVERY_CALC_ERROR_TITLE" => "Не удалось рассчитать стоимость доставки.",
+		"MESS_DELIVERY_CALC_ERROR_TEXT" => "После оформления заказа менеджер магазина свяжется с вами и уточнит информацию по доставке.",
+		"MESS_DELIVERY_PREVIEW_TITLE" => "Доставка в #LOCATION_NAME#",
+		"MESS_DELIVERY_PREVIEW_MORE_TITLE" => "Подробнее"
+	),
+	false
+);?>

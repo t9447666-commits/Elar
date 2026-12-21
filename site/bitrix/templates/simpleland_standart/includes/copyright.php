@@ -1,0 +1,1 @@
+Pixel_22, © <?=date('Y',time());?>

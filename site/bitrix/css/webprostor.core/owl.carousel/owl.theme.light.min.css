@@ -1,0 +1,25 @@
+/*
+
+	default color: #f8f9fa
+	hover bg color: #e2e6ea
+	hover text color: #212529
+
+*/
+
+.owl-light .owl-nav button[class*='owl-'] {
+	color: #212529;
+	background: #f8f9fa;
+}
+
+.owl-light .owl-nav button[class*='owl-']:hover {
+	background: #e2e6ea;
+	color: #212529;
+}
+.owl-light .owl-dots .owl-dot span {
+	background: #f8f9fa;
+}
+
+.owl-light .owl-dots .owl-dot.active span, 
+.owl-light .owl-dots .owl-dot:hover span {
+    background: #e2e6ea; 
+}

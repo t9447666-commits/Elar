@@ -1,0 +1,48 @@
+{
+"name": "Elar.group - \u0430\u0443\u0442\u043b\u0435\u0442 \u043c\u0435\u0442\u0438\u0437\u043e\u0432",
+"short_name": "Elar",
+"start_url": "http:\/\/elar.group",
+"display": "browser",
+"background_color": "#FFFFFF",
+"theme_color": "#FF6F00",
+"orientation": "natural",
+"lang": "ru",
+"icons": [
+{
+"src": "\/upload\/CMax\/76a\/awvqlwot1wkdi2f7otjbfj92qu1ui3qw.png",
+"sizes": "36x36",
+"type": "image\/png",
+"density": "0.75"
+},
+{
+"src": "\/upload\/CMax\/76a\/awvqlwot1wkdi2f7otjbfj92qu1ui3qw.png",
+"sizes": "48x48",
+"type": "image\/png",
+"density": "1.00"
+},
+{
+"src": "\/upload\/CMax\/76a\/awvqlwot1wkdi2f7otjbfj92qu1ui3qw.png",
+"sizes": "72x72",
+"type": "image\/png",
+"density": "1.50"
+},
+{
+"src": "\/upload\/CMax\/76a\/awvqlwot1wkdi2f7otjbfj92qu1ui3qw.png",
+"sizes": "96x96",
+"type": "image\/png",
+"density": "2.00"
+},
+{
+"src": "\/upload\/CMax\/76a\/awvqlwot1wkdi2f7otjbfj92qu1ui3qw.png",
+"sizes": "144x144",
+"type": "image\/png",
+"density": "3.00"
+},
+{
+"src": "\/upload\/CMax\/76a\/awvqlwot1wkdi2f7otjbfj92qu1ui3qw.png",
+"sizes": "192x192",
+"type": "image\/png",
+"density": "4.00"
+}
+]
+}

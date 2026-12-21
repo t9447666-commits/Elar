@@ -1,0 +1,105 @@
+.sclad-content {
+	padding-top:20px;
+	padding-bottom:20px;
+
+}
+.sclad-content .adv-sclad {
+
+	font-family: Open Sans;
+	font-size: 16px;
+	font-weight: 600;
+	line-height: 21.79px;
+	text-align: left;
+	margin-bottom: 5px;
+    padding-left: 20px;
+
+}
+.sclad-content .text-company-description {
+
+	font-family: Open Sans;
+	font-size: 20px;
+	font-weight: 300;
+	line-height: 27.24px;
+	letter-spacing: 0.02em;
+	text-align: left;
+	padding: 10px 0px 40px;
+	color:rgba(0, 0, 0, 1);
+}
+.sclad-content .text-company-description * {
+	padding-bottom:20px;
+
+}
+.sclad-content .company-flex {
+    display: flex;
+    width: 100%;
+    flex-flow: row-reverse;
+	gap:20px;
+}
+
+.sclad-content .company-advanted {
+    display: flex;
+    flex-flow: column;
+    width: 50%;
+	gap:10px;
+}
+.sclad-content .advanten-company-item {
+    display: flex;
+    flex-flow: row;
+    align-items: center;
+    gap: 0px 20px;
+    background: rgba(249, 249, 249, 1);
+    width: 100%;
+    min-height: 80px;
+    padding: 0px 20px;
+    border-radius: 20px;
+
+}
+.sclad-content .picutre-company {
+    width: 50%;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: contain;
+    border-radius: 20px;
+
+}
+
+
+@media all and (max-width: 1100px) {
+.sclad-content .picutre-company {
+    width: 40%;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: cover;
+    border-radius: 20px;
+
+	}
+
+}
+@media all and (max-width: 880px) { 
+.sclad-content .picutre-company {
+	display:none;
+
+	}
+.sclad-content .company-advanted {
+	width: 100%;
+
+	}
+.sclad-content .text-item-company {
+    width: 100%;
+    max-width: 50%;
+
+	}
+
+}
+@media all and (max-width: 480px) { 
+.sclad-content .text-item-company {
+    width: 100%;
+    max-width: 100%;
+
+	}
+.sclad-content .text-company-description, .sclad-content .adv-sclad {
+    font-size: 14px;
+	}
+
+
+}

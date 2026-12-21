@@ -1,0 +1,1 @@
+<h2 class="main__title main__title-midle">Интернет-магазин Элар</h2>

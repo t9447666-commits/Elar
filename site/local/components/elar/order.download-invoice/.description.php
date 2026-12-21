@@ -1,0 +1,2 @@
+<?php if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) die();
+$arComponentDescription = array(    'NAME' => 'order-download-invoice',    'DESCRIPTION' => 'order-download-invoice',    'SORT' => 20,    'CACHE_PATH' => 'Y',    "PATH" => array(        "ID" => "content",        "CHILD" => array(            "ID" => "order-download-invoice",            "NAME" => 'order-download-invoice',            "SORT" => 300,        )    ));

@@ -1,0 +1,178 @@
+User-Agent: *
+Disallow: /auth*
+Disallow: /basket*
+Disallow: /order*
+Disallow: /personal/
+Disallow: /search/
+Disallow: /test/
+Disallow: /info*
+Disallow: /ajax/
+Disallow: *index.php*
+Disallow: /*show_include_exec_time=
+Disallow: /*show_page_exec_time=
+Disallow: /*show_sql_stat=
+Disallow: *bitrix*
+Disallow: /*clear_cache=
+Disallow: /*clear_cache_session=
+Disallow: /*ADD_TO_COMPARE_LIST
+Disallow: /*ORDER_BY
+Disallow: /*print*
+Disallow: /*action*
+Disallow: /*register=
+Disallow: /*password*
+Disallow: /*login=
+Disallow: /*type=
+Disallow: /*sort=
+Disallow: /*order=
+Disallow: /*logout=
+Disallow: /*auth=
+Disallow: /*backurl=
+Disallow: /*back_url=
+Disallow: /*BACKURL=
+Disallow: /*BACK_URL=
+Disallow: /*back_url_admin=
+Disallow: /*?utm_source=
+Disallow: *?arrFilter*
+Disallow: /projects*
+Clean-param: login=
+Clean-param: sort=
+Clean-param: back_url
+Clean-param: /?
+Allow: /catalog/
+Allow: /contacts/
+Sitemap: https://elar.group/sitemap.xml
+Host: https://elar.group
+
+User-Agent: Yandex
+Allow: /catalog/
+Allow: /contacts/
+Crawl-delay: 2
+
+User-Agent: YandexImages
+Allow: /catalog/
+Allow: /images/
+
+User-Agent: YandexMetrika
+Allow: /catalog/
+Allow: /images/
+
+User-Agent: YandexMarket
+Allow: /catalog/
+Allow: /company/
+Allow: /images/
+Crawl-delay: 2
+Sitemap: https://elar.group/sitemap.xml
+
+User-Agent: Googlebot
+Disallow: /
+
+User-Agent: AhrefsBot
+Disallow: /
+
+User-Agent: grapeshot
+Disallow: /
+
+User-Agent: MegaIndex
+Crawl-delay: 5
+
+User-Agent: MJ12bot
+Disallow: /
+
+User-Agent: Riddler (http://riddler.io/about)
+Disallow: /
+
+User-Agent: Python-urllib/2.6
+Disallow: /
+
+User-Agent: DISCo Pump
+Disallow: /
+
+User-Agent: Wget
+Disallow: /
+
+User-Agent: Teleport Pro
+Disallow: /
+
+User-Agent: psbot
+Disallow: /
+
+User-Agent: Twiceler
+Disallow: /
+
+User-Agent: NetinfoBot
+Disallow: /
+
+User-Agent: UbiCrawler
+Disallow: /
+
+User-Agent: DOC
+Disallow: /
+
+User-Agent: Zao
+Disallow: /
+
+User-Agent: sitecheck.internetseer.com
+Disallow: /
+
+User-Agent: Zealbot
+Disallow: /
+
+User-Agent: MSIECrawler
+Disallow: /
+
+User-Agent: SiteSnagger
+Disallow: /
+
+User-Agent: WebStripper
+Disallow: /
+
+User-Agent: WebCopier
+Disallow: /
+
+User-Agent: Fetch
+Disallow: /
+
+User-Agent: Offline Explorer
+Disallow: /
+
+User-Agent: Teleport
+Disallow: /
+
+User-Agent: linko
+Disallow: /
+
+User-Agent: HTTrack
+Disallow: /
+
+User-Agent: Microsoft.URL.Control
+Disallow: /
+
+User-Agent: Xenu
+Disallow: /
+
+User-Agent: larbin
+Disallow: /
+
+User-Agent: libwww
+Disallow: /
+
+User-Agent: ZyBORG
+Disallow: /
+
+User-Agent: Download Ninja
+Disallow: /
+
+User-Agent: grub-client
+Disallow: /
+
+User-Agent: NPBot
+Disallow: /
+
+User-Agent: WebReaper
+Disallow: /
+
+User-Agent: Google-Extented
+Disallow: /
+
+User-Agent: GPTBot
+Disallow: /

@@ -1,0 +1,31 @@
+<?if(Bitrix\Main\Config\Option::get('aspro.max', 'USE_BIG_BANNERS', 'N', SITE_ID) === 'Y'):?>
+    <?
+    $arThematics = CMax::$arThematicsList;
+    $curThematic = CMax::getCurrentThematic(SITE_ID);
+
+    $arPresets = CMax::$arPresetsList;
+    $curPreset = CMax::getCurrentPreset(SITE_ID);
+
+    if ($curPreset) {
+        $precetID = $curPreset;
+    } elseif ($curThematic) {
+        $precetID = CMax::$arThematicsList[$curThematic]['PRESETS']['DEFAULT'];
+    } else {
+        $precetID = CMax::$arThematicsList['UNVERSAL']['PRESETS']['DEFAULT'];
+    }
+    ?>
+    <?if(CMax::$arPresetsList[$precetID]['BANNER_INDEX']):?>
+        <?
+        global $APPLICATION;
+        $bannerIndexStyle = '<style>
+        .main-slider:not(.swiper-initialized) .swiper-slide:not([data-slide_index="' . (CMax::$arPresetsList[$precetID]['BANNER_INDEX'] - 1) . '"]) {
+            display: none;
+        }
+        </style>';
+        $APPLICATION->AddHeadString($bannerIndexStyle);
+        ?>
+        <script data-skip-moving="true">
+            window[solutionName]['CURRENT_BANNER_INDEX'] = "<?=CMax::$arPresetsList[$precetID]['BANNER_INDEX'];?>";
+        </script>
+    <?endif;?>
+<?endif;?>

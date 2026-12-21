@@ -1,0 +1,1 @@
+<h1 class="delivery__title">Доставка и оплата</h1>
