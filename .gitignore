@@ -1,0 +1,46 @@
+# Секреты и учетные данные (НИКОГДА не коммитить в Git!)
+.env
+.env.*
+!.env.example
+secrets/
+*.key
+*.pem
+*.p12
+
+# Дампы баз данных и архивы бэкапов
+backups/
+*.sql
+*.sql.gz
+*.sql.bz2
+*.dump
+*.tar.gz
+*.zip
+
+# Служебные каталоги ОС и IDE
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# Логи, временные файлы и данные парсера
+logs/
+tmp/
+data/
+storage/
+*.log
+
+# Конфигурации и кэш 1С-Битрикс с секретами/временными данными
+site/bitrix/.settings.php
+site/bitrix/php_interface/dbconn.php
+site/bitrix/backup/
+site/bitrix/cache/
+site/bitrix/managed_cache/
+site/bitrix/stack_cache/
+site/bitrix/html_pages/
+site/bitrix/tmp/
+site/upload/1c_catalog/
+site/upload/tmp/
+node_modules/
+__pycache__/
+*.pyc
