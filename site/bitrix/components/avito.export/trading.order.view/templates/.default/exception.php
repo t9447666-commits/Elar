@@ -1,9 +1,0 @@
-<?php
-if (!defined("B_PROLOG_INCLUDED") || B_PROLOG_INCLUDED!==true) { die(); }
-
-/** @var array $arResult */
-
-echo (new CAdminMessage([
-	'TYPE' => 'ERROR',
-	'MESSAGE' => $arResult['ERROR'],
-]))->Show();

@@ -1,1 +1,0 @@
-<h2 class="delivery__main__title main__title main__title-midle">Минимальная сумма заказа</h2>

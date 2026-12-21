@@ -1,9 +1,11 @@
 PROJECT_CODE=ELAR
-PROJECT_NAME=Оптовый склад-магазин крепежа и метизов «ЭЛАР» (elar.group)
+PROJECT_NAME=Федеральная B2B-платформа оптовых поставок крепежа и метизов «ЭЛАР» (elar.group)
 DOMAIN=elar.group
-STACK=1C-Bitrix + PHP + MySQL + 1C + PriceRadar + MerchantFeeds
+WATERMARK=ELAR.GROUP
+STACK=Next.js + TypeScript + TailwindCSS + SQLite/PostgreSQL + PriceRadar + ProcurementAdmin + TelegramBot
 LOCAL_ROOT=/Users/das/Projects/ELAR
 B2B_ONLY=true
 MIN_ORDER_RUB=30000
-ALLOWED_CUSTOMERS=Юридические лица и ИП
-FORBIDDEN_KEYWORDS=screpa,скрепа,screpa-pro,sr.company,система ресурсов,nomura,лазерная резка 6 квт,нестинг
+ALLOWED_CUSTOMERS=Юридические лица и ИП (с обязательным ИНН-скорингом)
+PRIMARY_BENCHMARK=https://smetiz.ru
+FORBIDDEN_KEYWORDS=screpa,скрепа,screpa-pro,sr.company,система ресурсов,nomura,лазерная резка 6 квт,нестинг,1с-битрикс,aspro_max

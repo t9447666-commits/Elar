@@ -1,1 +1,0 @@
-<a href="mailto:sale@elar.group">sale@elar.group</a>

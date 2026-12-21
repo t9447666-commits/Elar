@@ -12,10 +12,8 @@ rsync -a \
   --exclude 'backups/' \
   --exclude '.git/' \
   --exclude 'node_modules/' \
-  --exclude 'site/bitrix/cache/' \
-  --exclude 'site/bitrix/managed_cache/' \
-  --exclude 'site/bitrix/stack_cache/' \
-  --exclude 'site/bitrix/html_pages/' \
+  --exclude '.next/' \
+  --exclude '.next_safe_backup/' \
   "$ROOT_DIR/" "$TARGET_DIR/"
 
-echo "✅ Бэкап ELAR создан: $TARGET_DIR"
+echo "✅ Бэкап ELAR 2.0 создан: $TARGET_DIR"

@@ -1,1 +1,0 @@
-<a href="https://www.youtube.com/watch?v=GdHcPGf_zio" class="text-white play js-play"><i class="text-white fa fa-3x fa-play-circle"></i>Посмотреть видео</a>

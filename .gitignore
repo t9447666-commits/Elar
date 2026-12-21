@@ -7,75 +7,38 @@ secrets/
 *.pem
 *.p12
 
-# Дампы баз данных и архивы бэкапов
+# Резервные копии, локальные базы данных и закрытые исходники медиа
 backups/
+data/
+storage/
+materials/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
 *.sql
 *.sql.gz
 *.sql.bz2
 *.dump
 *.tar.gz
+*.tgz
 *.zip
 
-# Служебные каталоги ОС и IDE
+# Сборки Next.js, Node и Python
+.next/
+.next_safe_backup/
+out/
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+
+# Служебные файлы ОС и логи
 .DS_Store
 Thumbs.db
 *.swp
 .idea/
 .vscode/
-
-# Логи, временные файлы и данные парсера
 logs/
 tmp/
-data/
-storage/
 *.log
-
-# Конфигурации и кэш 1С-Битрикс с секретами/временными данными
-site/bitrix/.settings.php
-site/bitrix/.settings_extra.php
-site/bitrix/license_key.php
-site/bitrix/php_interface/dbconn.php
-site/bitrix/php_interface/dbconn.restore.php
-site/bitrix/php_interface/after_connect*.php
-site/bitrix/backup/
-site/bitrix/cache/
-site/bitrix/managed_cache/
-site/bitrix/stack_cache/
-site/bitrix/html_pages/
-site/bitrix/cache_tilda/
-site/bitrix/tmp/
-
-# Стандартное тяжелое ядро Битрикс и медиа-загрузки (локально в site/, но не в GitHub)
-site/bitrix/modules/
-site/bitrix/js/
-site/bitrix/wizards/
-site/bitrix/components/bitrix/
-site/bitrix/images/
-site/bitrix/fonts/
-site/bitrix/blocks/
-site/bitrix/resources/
-site/bitrix/catalog_export/
-site/bitrix/themes/
-site/bitrix/panel/
-site/bitrix/tools/
-site/bitrix/admin/
-site/bitrix/gadgets/
-site/bitrix/sound/
-site/bitrix/activities/
-site/bitrix/services/
-site/bitrix/updates/
-site/bitrix/templates/*.tar.gz
-site/bitrix/templates/aspro_max_copy/
-site/bitrix/templates/aspro_max_old/
-site/public_html/
-site/cgi-bin/
-site/upload/
-site/contacts/feed/
-site/_del_*/
-site/*.xml
-site/*.tar.gz
-site/*.tgz
-site/*.zip
-node_modules/
-__pycache__/
-*.pyc

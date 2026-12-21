@@ -1,1 +1,0 @@
-<h1 class="wholesale__title">Заказ оптом</h1>

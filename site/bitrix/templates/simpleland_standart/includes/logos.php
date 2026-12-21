@@ -1,2 +1,0 @@
-            <img class="brand-img-white" alt="" width="180" src="<?=SITE_TEMPLATE_PATH?>/img/brand-white.png">
-            <img class="brand-img" alt="" width="130" src="<?=SITE_TEMPLATE_PATH?>/img/brand.png">

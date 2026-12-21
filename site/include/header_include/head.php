@@ -1,1 +1,0 @@
-<?include_once('head_custom.php');?><met a name="viewport" content="width=device-width, initial-scale=1">

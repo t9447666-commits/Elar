@@ -1,1 +1,0 @@
-<p class="contact__text contact__text-weight"> <span class="contact__text-adress">Адрес:</span><br><span class="contact__text-data"> Низинское сельское поселение, деревня Владимировка, ул. Березовая, стр.12</span></p>

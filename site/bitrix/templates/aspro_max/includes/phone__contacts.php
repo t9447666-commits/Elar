@@ -1,1 +1,0 @@
-<p class="contact__text">Телефон: <a href="mailto: sale@elar.group" class="contact__text-middle contact__text-underline">8 (812) 467-86-20</a></p>

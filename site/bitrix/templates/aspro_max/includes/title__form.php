@@ -1,1 +1,0 @@
-<h2 id="scroll__to" class="main__title form__title">Оставить заявку</h2>

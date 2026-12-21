@@ -1,1 +1,0 @@
-<button type="button" class="wholesale__button orange__button">Оставьте заявку</button>

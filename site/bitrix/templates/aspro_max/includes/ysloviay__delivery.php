@@ -1,1 +1,0 @@
-<div class="order__subtitle">Условия оплаты:</div>
