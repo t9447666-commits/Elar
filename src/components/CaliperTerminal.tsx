@@ -1,0 +1,924 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import BulkSpecImporter from "./BulkSpecImporter";
+import CheckoutModal from "./CheckoutModal";
+import SizeMatrixGrid from "./SizeMatrixGrid";
+import {
+  buildPalletMessageText,
+  getMessengerLinks,
+} from "@/lib/integrations/messengers";
+import type {
+  CatalogStatsDTO,
+  PublicCategoryDTO,
+  PublicProductDTO,
+} from "@/lib/db/public-queries";
+
+interface CaliperTerminalProps {
+  initialProducts: PublicProductDTO[];
+  categories: PublicCategoryDTO[];
+  initialStats: CatalogStatsDTO;
+}
+
+interface CartItem {
+  product: PublicProductDTO;
+  packs: number;
+}
+
+const MIN_ORDER_RUB = 30000;
+
+const DIAMETERS = [
+  "all",
+  "M3",
+  "M4",
+  "M5",
+  "M6",
+  "M8",
+  "M10",
+  "M12",
+  "M14",
+  "M16",
+  "M20",
+  "M24",
+  "M30",
+  "M36",
+  "M42",
+  "M48",
+];
+
+const LENGTH_RANGES = [
+  { id: "all", label: "Любая длина", min: undefined, max: undefined },
+  { id: "short", label: "≤ 30 мм", min: 1, max: 30 },
+  { id: "mid", label: "30–60 мм", min: 30, max: 60 },
+  { id: "long", label: "65–120 мм", min: 65, max: 120 },
+  { id: "xlong", label: "130+ мм", min: 130, max: undefined },
+];
+
+const QUICK_HINTS = [
+  "болт 12х50 8.8",
+  "DIN 933",
+  "ГОСТ 7798",
+  "гайка м16",
+  "нерж А2",
+  "винт м6",
+];
+
+function formatRub(val: number): string {
+  return new Intl.NumberFormat("ru-RU", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(val);
+}
+
+export default function CaliperTerminal({
+  initialProducts,
+  categories,
+  initialStats,
+}: CaliperTerminalProps) {
+  const [query, setQuery] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("all");
+  const [selectedDiameter, setSelectedDiameter] = useState("all");
+  const [selectedLengthId, setSelectedLengthId] = useState("all");
+  const [highStrengthOnly, setHighStrengthOnly] = useState(false);
+
+  const [filteredProducts, setFilteredProducts] =
+    useState<PublicProductDTO[]>(initialProducts);
+  const [stats, setStats] = useState<CatalogStatsDTO>(initialStats);
+  const [loading, setLoading] = useState(false);
+
+  const [activeAnalogTarget, setActiveAnalogTarget] =
+    useState<PublicProductDTO | null>(initialProducts[0] ?? null);
+  const [analogs, setAnalogs] = useState<PublicProductDTO[]>([]);
+  const [loadingAnalogs, setLoadingAnalogs] = useState(false);
+
+  const [cart, setCart] = useState<Record<string, CartItem>>({});
+  const [checkoutNotice, setCheckoutNotice] = useState(false);
+  const [viewMode, setViewMode] = useState<"list" | "matrix" | "spec">("list");
+
+  const hasFilters =
+    query.trim().length > 0 ||
+    selectedCategory !== "all" ||
+    selectedDiameter !== "all" ||
+    selectedLengthId !== "all" ||
+    highStrengthOnly;
+
+  const products = hasFilters ? filteredProducts : initialProducts;
+
+  // Запрос к супер-поисковику с дебаунсом
+  useEffect(() => {
+    if (!hasFilters) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const lenRange = LENGTH_RANGES.find((l) => l.id === selectedLengthId);
+        const sp = new URLSearchParams();
+        if (query.trim()) sp.set("q", query.trim());
+        if (selectedCategory !== "all") sp.set("category", selectedCategory);
+        if (selectedDiameter !== "all") sp.set("diameter", selectedDiameter);
+        if (lenRange?.min !== undefined) sp.set("lenMin", String(lenRange.min));
+        if (lenRange?.max !== undefined) sp.set("lenMax", String(lenRange.max));
+        if (highStrengthOnly) sp.set("hs", "1");
+
+        const res = await fetch(`/api/catalog/search?${sp.toString()}`, {
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          products?: PublicProductDTO[];
+          stats?: CatalogStatsDTO;
+        };
+        if (data.products) {
+          setFilteredProducts(data.products);
+          if (data.products[0]) {
+            setActiveAnalogTarget(data.products[0]);
+          }
+        }
+        if (data.stats) setStats(data.stats);
+      } catch {
+        // Игнорируем отмену запроса
+      } finally {
+        setLoading(false);
+      }
+    }, 220);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    query,
+    selectedCategory,
+    selectedDiameter,
+    selectedLengthId,
+    highStrengthOnly,
+    hasFilters,
+  ]);
+
+  // Загрузка применимых аналогов для выбранной позиции
+  async function loadAnalogsFor(product: PublicProductDTO) {
+    setActiveAnalogTarget(product);
+    setLoadingAnalogs(true);
+    try {
+      const res = await fetch(
+        `/api/catalog/search?analogsFor=${encodeURIComponent(product.sku)}`
+      );
+      if (res.ok) {
+        const data = (await res.json()) as { analogs?: PublicProductDTO[] };
+        setAnalogs(data.analogs ?? []);
+      }
+    } catch {
+      setAnalogs([]);
+    } finally {
+      setLoadingAnalogs(false);
+    }
+  }
+
+  function addPack(product: PublicProductDTO, delta = 1) {
+    setCart((prev) => {
+      const existing = prev[product.sku];
+      const nextPacks = (existing?.packs ?? 0) + delta;
+      if (nextPacks <= 0) {
+        const copy = { ...prev };
+        delete copy[product.sku];
+        return copy;
+      }
+      return {
+        ...prev,
+        [product.sku]: { product, packs: nextPacks },
+      };
+    });
+  }
+
+  function importSpecToPallet(
+    entries: Array<{ product: PublicProductDTO; packs: number }>
+  ) {
+    setCart((prev) => {
+      const next = { ...prev };
+      for (const { product, packs } of entries) {
+        const existing = next[product.sku];
+        next[product.sku] = {
+          product,
+          packs: (existing?.packs ?? 0) + packs,
+        };
+      }
+      return next;
+    });
+  }
+
+  const cartSummary = useMemo(() => {
+    const items = Object.values(cart);
+    let totalRub = 0;
+    let totalPacks = 0;
+    let totalPieces = 0;
+    let totalWeightKg = 0;
+
+    for (const item of items) {
+      totalRub += item.product.pricePerPackRub * item.packs;
+      totalPacks += item.packs;
+      totalPieces += item.product.packPieces * item.packs;
+      totalWeightKg += item.product.packWeightKg * item.packs;
+    }
+
+    const progressPct = Math.min(100, Math.round((totalRub / MIN_ORDER_RUB) * 100));
+    const missingRub = Math.max(0, MIN_ORDER_RUB - totalRub);
+    return {
+      items,
+      totalRub,
+      totalPacks,
+      totalPieces,
+      totalWeightKg,
+      progressPct,
+      missingRub,
+      isReady: totalRub >= MIN_ORDER_RUB,
+    };
+  }, [cart]);
+
+  const activeBlueprint = useMemo(() => {
+    if (activeAnalogTarget) return activeAnalogTarget.blueprintPath;
+    const cat = categories.find((c) => c.slug === selectedCategory);
+    return cat?.blueprintPath ?? "/images/blueprints/bolty.svg";
+  }, [activeAnalogTarget, categories, selectedCategory]);
+
+  const messengerLinks = useMemo(() => {
+    const msg = buildPalletMessageText(
+      cartSummary.items,
+      cartSummary.totalRub,
+      cartSummary.totalWeightKg
+    );
+    return getMessengerLinks(msg);
+  }, [cartSummary.items, cartSummary.totalRub, cartSummary.totalWeightKg]);
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#f8fafc] text-[#0f172a] overflow-x-clip">
+      {/* 1. Приборная панель шапки */}
+      <header className="bg-[#0f172a] text-white border-b border-[#1e293b]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-md bg-[#d97706] flex items-center justify-center font-mono font-bold text-white text-base shadow-inner">
+              EL
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-bold tracking-tight text-lg">
+                  ELAR.GROUP
+                </span>
+                <span className="hidden sm:inline-block px-2 py-0.5 text-[10px] font-mono uppercase rounded bg-[#1e293b] text-amber-400 border border-slate-700">
+                  Терминал B2B
+                </span>
+              </div>
+              <div className="text-xs text-slate-400">
+                Федеральный опт крепежа и метизов ·{" "}
+                <span className="font-mono text-emerald-400 tabular-nums">
+                  {stats.productsCount.toLocaleString("ru-RU")} SKU
+                </span>{" "}
+                в базе
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+            <span className="px-2.5 py-1 rounded bg-[#1e293b] text-slate-200 border border-slate-700">
+              ЮЛ И ИП · С НДС
+            </span>
+            <span className="px-2.5 py-1 rounded bg-[#1e293b] text-amber-400 border border-slate-700">
+              ОТ 30 000 ₽ · КРАТНО УПАКОВКАМ
+            </span>
+            <a
+              href="tel:88005506442"
+              className="px-2.5 py-1 rounded bg-[#1e293b] hover:bg-slate-700 text-white border border-slate-700 transition-colors"
+            >
+              8 (800) 550-64-42
+            </a>
+            <div className="flex items-center gap-1">
+              <a
+                href={messengerLinks.telegram}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Заказать через Telegram"
+                className="px-2 py-1 rounded bg-sky-600/20 hover:bg-sky-600/40 text-sky-300 border border-sky-500/30 transition-colors"
+              >
+                TG
+              </a>
+              <a
+                href={messengerLinks.whatsapp}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Написать в WhatsApp"
+                className="px-2 py-1 rounded bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/30 transition-colors"
+              >
+                WA
+              </a>
+              <a
+                href={messengerLinks.max}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Написать в MAX"
+                className="px-2 py-1 rounded bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 transition-colors"
+              >
+                MAX
+              </a>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* 2. Цифровой Штангенциркуль и Супер-Поисковик */}
+      <section className="bg-[#0f172a] text-white border-b border-slate-800 pb-5 pt-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-4">
+          {/* Командная строка супер-поиска */}
+          <div className="relative">
+            <div className="flex items-center bg-[#1e293b] border border-slate-600 focus-within:border-[#d97706] rounded-lg px-3.5 py-2.5 shadow-lg transition-colors">
+              <svg
+                className="w-5 h-5 text-amber-400 shrink-0 mr-3"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={1.75}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18a7.5 7.5 0 006.15-3.35z"
+                />
+              </svg>
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Введите запрос снабженца: болт 12х50 8.8, DIN 933, ГОСТ 7798, артикул..."
+                className="w-full bg-transparent text-white placeholder-slate-400 text-sm sm:text-base focus:outline-none font-mono"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  className="ml-2 text-xs font-mono text-slate-400 hover:text-white px-2 py-1 rounded bg-slate-800"
+                >
+                  Сброс
+                </button>
+              )}
+            </div>
+
+            {/* Быстрые подсказки */}
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-slate-400 mr-1">Примеры:</span>
+              {QUICK_HINTS.map((hint) => (
+                <button
+                  key={hint}
+                  type="button"
+                  onClick={() => setQuery(hint)}
+                  className="px-2 py-0.5 rounded bg-[#1e293b] hover:bg-slate-700 text-slate-300 hover:text-amber-300 border border-slate-700 font-mono transition-colors"
+                >
+                  {hint}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Шкала Цифрового Штангенциркуля (Диаметр) */}
+          <div className="rounded-lg bg-[#111827] border border-slate-700/80 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-2 text-xs font-mono text-slate-300">
+                <span className="w-2 h-2 rounded-full bg-[#d97706]" />
+                ШКАЛА ШТАНГЕНЦИРКУЛЯ · ДИАМЕТР (мм)
+              </div>
+              <div className="text-xs font-mono text-amber-400 tabular-nums">
+                {selectedDiameter === "all"
+                  ? "ВСЕ ДИАМЕТРЫ"
+                  : `ФИКСАТОР: Ø ${selectedDiameter}`}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1 overflow-x-auto pb-1">
+              {DIAMETERS.map((d) => {
+                const active = selectedDiameter === d;
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setSelectedDiameter(d)}
+                    className={`shrink-0 px-2.5 py-1.5 rounded font-mono text-xs transition-all border ${
+                      active
+                        ? "bg-[#d97706] text-white border-amber-400 font-bold shadow"
+                        : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
+                    }`}
+                  >
+                    {d === "all" ? "ВСЕ" : d}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Нижняя шкала: Длина + Высокопрочка */}
+            <div className="mt-2.5 pt-2.5 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-mono text-slate-400 mr-1">
+                  ДЛИНА L:
+                </span>
+                {LENGTH_RANGES.map((lr) => {
+                  const active = selectedLengthId === lr.id;
+                  return (
+                    <button
+                      key={lr.id}
+                      type="button"
+                      onClick={() => setSelectedLengthId(lr.id)}
+                      className={`px-2 py-1 rounded font-mono text-xs border transition-colors ${
+                        active
+                          ? "bg-blue-700 text-white border-blue-400"
+                          : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
+                      }`}
+                    >
+                      {lr.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setHighStrengthOnly((v) => !v)}
+                className={`px-3 py-1 rounded font-mono text-xs border transition-colors flex items-center gap-1.5 ${
+                  highStrengthOnly
+                    ? "bg-amber-600 text-white border-amber-400 font-semibold"
+                    : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-amber-500/50"
+                }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    highStrengthOnly ? "bg-white" : "bg-amber-500"
+                  }`}
+                />
+                Высокопрочный / спецсталь (8.8–12.9, HV, A2/A4)
+              </button>
+            </div>
+          </div>
+
+          {/* Кассетная лента категорий */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            <button
+              type="button"
+              onClick={() => setSelectedCategory("all")}
+              className={`shrink-0 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
+                selectedCategory === "all"
+                  ? "bg-white text-[#0f172a] border-white font-semibold"
+                  : "bg-[#1e293b] text-slate-300 border-slate-700 hover:text-white"
+              }`}
+            >
+              Все группы ({stats.productsCount.toLocaleString("ru-RU")})
+            </button>
+            {categories.map((cat) => {
+              const active = selectedCategory === cat.slug;
+              return (
+                <button
+                  key={cat.slug}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat.slug)}
+                  className={`shrink-0 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
+                    active
+                      ? "bg-white text-[#0f172a] border-white font-semibold"
+                      : "bg-[#1e293b] text-slate-300 border-slate-700 hover:text-white"
+                  }`}
+                >
+                  {cat.name}{" "}
+                  <span className="font-mono opacity-75">
+                    ({cat.productCount})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Основная рабочая область: Выдача + Чертеж/Аналоги + Паллета */}
+      <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1">
+        {/* Левая колонка: Таблица позиций или Шахматка размеров */}
+        <div className="lg:col-span-8 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setViewMode("list")}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors ${
+                  viewMode === "list"
+                    ? "bg-[#0f172a] text-white border-[#0f172a]"
+                    : "bg-white text-[#475569] border-[#e2e8f0] hover:text-[#0f172a]"
+                }`}
+              >
+                Список и Аналоги ({products.length}
+                {products.length >= 50 ? "+" : ""})
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("matrix")}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors ${
+                  viewMode === "matrix"
+                    ? "bg-[#0f172a] text-white border-[#0f172a]"
+                    : "bg-white text-[#475569] border-[#e2e8f0] hover:text-[#0f172a]"
+                }`}
+              >
+                Шахматка размеров (Ø × L)
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("spec")}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors ${
+                  viewMode === "spec"
+                    ? "bg-[#d97706] text-white border-[#d97706]"
+                    : "bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100"
+                }`}
+              >
+                Вставить заявку списком / Excel
+              </button>
+            </div>
+            <div className="text-xs font-mono text-[#475569]">
+              {loading
+                ? "Поиск в базе метизов..."
+                : "Отгрузка кратно 1 упаковке · Цены с НДС"}
+            </div>
+          </div>
+
+          {viewMode === "spec" ? (
+            <BulkSpecImporter onImportToPallet={importSpecToPallet} />
+          ) : viewMode === "matrix" ? (
+            <SizeMatrixGrid
+              key={selectedCategory}
+              categorySlug={selectedCategory}
+              highStrengthOnly={highStrengthOnly}
+              cartQuantities={Object.fromEntries(
+                Object.entries(cart).map(([k, v]) => [k, v.packs])
+              )}
+              onAddPack={addPack}
+              onSelectForAnalogs={loadAnalogsFor}
+            />
+          ) : (
+          <div className="space-y-2.5">
+            {products.length === 0 ? (
+              <div className="rounded-lg bg-white border border-[#e2e8f0] p-8 text-center">
+                <div className="text-sm font-semibold text-[#0f172a]">
+                  По заданным параметрам позиции не найдены
+                </div>
+                <p className="text-xs text-[#475569] mt-1">
+                  Попробуйте сбросить диаметр, длину или указать стандарт в формате DIN / ГОСТ.
+                </p>
+              </div>
+            ) : (
+              products.map((item) => {
+                const inCart = cart[item.sku];
+                const isSelected = activeAnalogTarget?.sku === item.sku;
+                return (
+                  <div
+                    key={item.sku}
+                    className={`rounded-lg bg-white border p-3.5 sm:p-4 transition-all ${
+                      isSelected
+                        ? "border-[#1d4ed8] ring-1 ring-blue-500/20"
+                        : "border-[#e2e8f0] hover:border-slate-300"
+                    }`}
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      {/* Описание и параметры */}
+                      <div className="space-y-1.5 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[#475569]">
+                            #{item.sku}
+                          </span>
+                          {item.standardCode && (
+                            <span className="px-1.5 py-0.5 rounded bg-blue-50 text-[#1d4ed8] font-semibold">
+                              {item.standardCode}
+                            </span>
+                          )}
+                          {item.isHighStrength && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">
+                              ВЫСОКОПРОЧ. {item.strengthClass ?? item.hardness ?? ""}
+                            </span>
+                          )}
+                          {!item.isHighStrength && item.strengthClass && (
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                              кл. {item.strengthClass}
+                            </span>
+                          )}
+                          {item.coating && (
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                              {item.coating}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="font-semibold text-sm sm:text-[15px] text-[#0f172a] leading-snug">
+                          {item.name}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-[#475569]">
+                          {item.diameter && (
+                            <span className="font-mono">
+                              Размер:{" "}
+                              <strong className="text-[#0f172a]">
+                                {item.diameter}
+                                {item.lengthMm ? `×${item.lengthMm}` : ""}
+                              </strong>
+                            </span>
+                          )}
+                          <span className="font-mono">
+                            Упаковка:{" "}
+                            <strong className="text-[#0f172a]">
+                              {item.packPieces} шт
+                            </strong>
+                            {item.packWeightKg > 0
+                              ? ` · ${item.packWeightKg} кг`
+                              : ""}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => loadAnalogsFor(item)}
+                            className="text-[#1d4ed8] hover:underline font-medium inline-flex items-center gap-1"
+                          >
+                            Подобрать аналоги
+                            {item.analogCodes.length > 0
+                              ? ` (${item.analogCodes.length})`
+                              : ""}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Цена и кнопка в паллету */}
+                      <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 border-t sm:border-t-0 pt-2.5 sm:pt-0 border-slate-100">
+                        <div className="text-left sm:text-right">
+                          <div className="font-mono font-bold text-base sm:text-lg text-[#0f172a] tabular-nums">
+                            {formatRub(item.pricePerPackRub)} ₽{" "}
+                            <span className="text-xs font-normal text-[#475569]">
+                              / уп.
+                            </span>
+                          </div>
+                          <div className="text-[11px] font-mono text-[#475569] tabular-nums">
+                            ~{item.pricePerPieceRub.toFixed(2)} ₽/шт
+                            {item.pricePerKgRub > 0
+                              ? ` · ${item.pricePerKgRub.toFixed(0)} ₽/кг`
+                              : ""}
+                          </div>
+                        </div>
+
+                        {inCart ? (
+                          <div className="inline-flex items-center rounded-md border border-[#d97706] bg-amber-50">
+                            <button
+                              type="button"
+                              onClick={() => addPack(item, -1)}
+                              className="px-2.5 py-1.5 font-mono font-bold text-amber-800 hover:bg-amber-100"
+                            >
+                              −
+                            </button>
+                            <span className="px-2.5 py-1.5 font-mono text-xs font-bold text-[#0f172a] tabular-nums">
+                              {inCart.packs} уп.
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => addPack(item, 1)}
+                              className="px-2.5 py-1.5 font-mono font-bold text-amber-800 hover:bg-amber-100"
+                            >
+                              +
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => addPack(item, 1)}
+                            className="px-3.5 py-2 rounded-md bg-[#d97706] hover:bg-[#b45309] text-white text-xs font-semibold transition-colors shadow-sm whitespace-nowrap"
+                          >
+                            + 1 уп. в заказ
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+          )}
+        </div>
+
+        {/* Правая колонка: Чертеж + Аналоги + Паллета отгрузки */}
+        <aside className="lg:col-span-4 space-y-5">
+          {/* Блок Паллета отгрузки (Корзина B2B) */}
+          <div className="rounded-xl bg-[#0f172a] text-white border border-slate-800 p-4 shadow-md sticky top-4 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="font-bold text-sm tracking-wide uppercase font-mono">
+                Паллета отгрузки
+              </div>
+              <span
+                className={`px-2 py-0.5 rounded text-[11px] font-mono font-semibold ${
+                  cartSummary.isReady
+                    ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                    : "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                }`}
+              >
+                {cartSummary.isReady ? "ПОРОГ ПРОЙДЕН" : "МИНИМУМ 30 000 ₽"}
+              </span>
+            </div>
+
+            {/* Прогресс-бар до 30 000 ₽ */}
+            <div>
+              <div className="flex justify-between text-xs font-mono mb-1 tabular-nums">
+                <span className="text-slate-300">
+                  Сумма: {formatRub(cartSummary.totalRub)} ₽
+                </span>
+                <span className="text-amber-400">{cartSummary.progressPct}%</span>
+              </div>
+              <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+                <div
+                  className={`h-full transition-all duration-300 ${
+                    cartSummary.isReady ? "bg-[#16a34a]" : "bg-[#d97706]"
+                  }`}
+                  style={{ width: `${cartSummary.progressPct}%` }}
+                />
+              </div>
+              {!cartSummary.isReady && (
+                <div className="text-[11px] text-slate-400 mt-1 font-mono tabular-nums">
+                  До минимального опта осталось:{" "}
+                  {formatRub(cartSummary.missingRub)} ₽
+                </div>
+              )}
+            </div>
+
+            {/* Сводка веса и упаковок */}
+            <div className="grid grid-cols-3 gap-2 text-center bg-[#1e293b] rounded-lg p-2.5 border border-slate-700 font-mono">
+              <div>
+                <div className="text-[10px] text-slate-400">УПАКОВОК</div>
+                <div className="text-sm font-bold tabular-nums">
+                  {cartSummary.totalPacks}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] text-slate-400">ШТУК</div>
+                <div className="text-sm font-bold tabular-nums">
+                  {cartSummary.totalPieces.toLocaleString("ru-RU")}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] text-slate-400">ВЕС (ТК)</div>
+                <div className="text-sm font-bold tabular-nums text-amber-400">
+                  {cartSummary.totalWeightKg.toFixed(1)} кг
+                </div>
+              </div>
+            </div>
+
+            {/* Список позиций в паллете */}
+            {cartSummary.items.length > 0 && (
+              <div className="max-h-44 overflow-y-auto space-y-2 pr-1">
+                {cartSummary.items.map(({ product, packs }) => (
+                  <div
+                    key={product.sku}
+                    className="flex items-center justify-between gap-2 text-xs bg-[#1e293b]/70 rounded p-2"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium text-slate-100">
+                        {product.name}
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-400 tabular-nums">
+                        {packs} уп. × {formatRub(product.pricePerPackRub)} ₽
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => addPack(product, -packs)}
+                      className="text-slate-400 hover:text-red-400 px-1.5"
+                      title="Убрать"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={!cartSummary.isReady}
+              onClick={() => setCheckoutNotice(true)}
+              className={`w-full py-2.5 rounded-lg font-semibold text-sm transition-colors ${
+                cartSummary.isReady
+                  ? "bg-[#16a34a] hover:bg-emerald-700 text-white shadow"
+                  : "bg-slate-800 text-slate-500 cursor-not-allowed"
+              }`}
+            >
+              {cartSummary.isReady
+                ? "Оформить счет по ИНН →"
+                : "Добавьте товары от 30 000 ₽"}
+            </button>
+
+            <div className="space-y-1.5 pt-1">
+              <div className="text-[11px] font-mono text-slate-400 text-center">
+                Или отправить заявку в мессенджер:
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 text-xs font-mono">
+                <a
+                  href={messengerLinks.telegram}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="py-1.5 rounded bg-sky-600/20 hover:bg-sky-600/40 text-sky-300 border border-sky-500/30 text-center transition-colors"
+                >
+                  Telegram
+                </a>
+                <a
+                  href={messengerLinks.whatsapp}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="py-1.5 rounded bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/30 text-center transition-colors"
+                >
+                  WhatsApp
+                </a>
+                <a
+                  href={messengerLinks.max}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="py-1.5 rounded bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 text-center transition-colors"
+                >
+                  MAX
+                </a>
+              </div>
+            </div>
+
+            {checkoutNotice && (
+              <CheckoutModal
+                items={cartSummary.items}
+                totalRub={cartSummary.totalRub}
+                totalWeightKg={cartSummary.totalWeightKg}
+                onClose={() => setCheckoutNotice(false)}
+                onSuccessClearCart={() => setCart({})}
+              />
+            )}
+
+            {/* Блок чертежа ELAR.GROUP и аналогов */}
+            <div className="pt-3 border-t border-slate-800 space-y-3">
+              <div className="text-xs font-mono text-slate-400 uppercase">
+                Инженерная схема & Аналоги
+              </div>
+              <div className="rounded-lg overflow-hidden border border-slate-700 bg-[#0f172a]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={activeBlueprint}
+                  alt="Чертеж крепежа ELAR.GROUP"
+                  className="w-full h-auto block"
+                />
+              </div>
+
+              {activeAnalogTarget && (
+                <div className="space-y-2">
+                  <div className="text-xs text-slate-300">
+                    Аналоги для{" "}
+                    <span className="font-mono text-amber-400">
+                      #{activeAnalogTarget.sku}
+                    </span>
+                    {activeAnalogTarget.analogCodes.length > 0 && (
+                      <div className="text-[11px] font-mono text-blue-300 mt-0.5">
+                        Стандарты: {activeAnalogTarget.analogCodes.join(" · ")}
+                      </div>
+                    )}
+                  </div>
+
+                  {loadingAnalogs ? (
+                    <div className="text-xs font-mono text-slate-400">
+                      Поиск применимых аналогов...
+                    </div>
+                  ) : analogs.length > 0 ? (
+                    <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1">
+                      {analogs.map((an) => (
+                        <div
+                          key={an.sku}
+                          className="rounded bg-[#1e293b] border border-slate-700 p-2 text-xs flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate text-slate-100 font-medium">
+                              {an.name}
+                            </div>
+                            <div className="text-[11px] font-mono text-slate-400 tabular-nums">
+                              {formatRub(an.pricePerPackRub)} ₽/уп ({an.packPieces} шт)
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => addPack(an, 1)}
+                            className="shrink-0 px-2 py-1 rounded bg-[#d97706] hover:bg-[#b45309] text-white font-mono text-[11px]"
+                          >
+                            +1 уп
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-slate-400">
+                      Нажмите «Подобрать аналоги» у нужной позиции для сравнения замен.
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </aside>
+      </main>
+    </div>
+  );
+}

@@ -1,5 +1,109 @@
 # Летопись версий проекта ELAR (`elar.group`)
 
+## [1.0.0-rc1] — 2026-12-21 (Шаг 6.3: Финальный аудит Белого + Черного хакеров и комплект VPS РФ)
+### Сделано:
+- Проведен глубокий двухконтурный аудит безопасности (White-Box + Black-Box по контуру ELAR 2.0) и устранены 5 тонких векторов:
+  1. Закрыт обход `guardCatalogApi` через подделку заголовка `Sec-Fetch-Site` ([shield.ts](file:///Users/das/Projects/ELAR/src/lib/security/shield.ts));
+  2. Исключена отдача кода 2FA в браузер при `NODE_ENV=production` и усилена генерация runtime-секретов ([admin-auth.ts](file:///Users/das/Projects/ELAR/src/lib/auth/admin-auth.ts));
+  3. Добавлено экранирование `\u003c` против XSS в `JSON-LD` карточек товаров ([product/[slug]/page.tsx](file:///Users/das/Projects/ELAR/src/app/product/%5Bslug%5D/page.tsx));
+  4. Разграничены права `MANAGER` (скидки 0..15%, чтение склада) и `OWNER` (редактирование себестоимости склада, скидки >15%, `EMERGENCY_STOP`);
+  5. Включены HTTP Security Headers (`X-Frame-Options: DENY`, `nosniff`, `poweredByHeader: false`) в [next.config.ts](file:///Users/das/Projects/ELAR/next.config.ts) и усилен [scripts/hacker-scan.sh](file:///Users/das/Projects/ELAR/scripts/hacker-scan.sh).
+- Подготовлен комплект выкладки на российский VPS по 152-ФЗ РФ: [deploy/nginx-elar.conf](file:///Users/das/Projects/ELAR/deploy/nginx-elar.conf), [deploy/ecosystem.config.cjs](file:///Users/das/Projects/ELAR/deploy/ecosystem.config.cjs) и [ИНСТРУКЦИЯ_ПО_ВЫКЛАДКЕ_НА_VPS_РФ.txt](file:///Users/das/Projects/ELAR/docs/ИНСТРУКЦИЯ_ПО_ВЫКЛАДКЕ_НА_VPS_РФ.txt).
+
+## [0.7.1] — 2026-12-21 (Шаг 6.2: Программное SEO и GEO)
+### Сделано:
+- Созданы отдельные карточки товаров [product/[slug]/page.tsx](file:///Users/das/Projects/ELAR/src/app/product/%5Bslug%5D/page.tsx) с `generateMetadata`, микроразметкой `JSON-LD` (`Schema.org/Product` + `Offer`, НДС 22%), авторскими чертежами `ELAR.GROUP` и перелинковкой на применимые аналоги.
+- Добавлены динамический [sitemap.ts](file:///Users/das/Projects/ELAR/src/app/sitemap.ts) (до 5 000 приоритетных SKU в первой карте) и [public/llms.txt](file:///Users/das/Projects/ELAR/public/llms.txt) для ИИ-поиска (GEO).
+
+## [0.7.0] — 2026-12-21 (Шаг 6.1: Генератор YML/XML фида для Яндекс.Товаров)
+### Сделано:
+- Реализован генератор эталонных YML/XML-фидов [yml-generator.ts](file:///Users/das/Projects/ELAR/src/lib/feeds/yml-generator.ts) и защищенный секретным ключом маршрут [api/feeds/yandex/[secret]/route.ts](file:///Users/das/Projects/ELAR/src/app/api/feeds/yandex/%5Bsecret%5D/route.ts).
+- Фид в реальном времени выгружает до 25 000+ активных SKU с ценой `-1%..-3%` ниже эталона, авторскими чертежами `ELAR.GROUP`, параметрами ГОСТ/DIN/твердости/фасовки и `sales_notes` «Опт ЮЛ/ИП от 30 000 р., кратно уп., с НДС 22%».
+
+## [0.6.3] — 2026-12-21 (Шаг 5.4: Пульт владельца в Telegram-боте и Красный рубильник EMERGENCY_STOP)
+### Сделано:
+- Реализован **Telegram-пульт владельца** ([services/telegram-owner-bot/index.ts](file:///Users/das/Projects/ELAR/services/telegram-owner-bot/index.ts) → `npm run bot:owner`): алярмы `> 10%`, карточки авто-рубильника `≥ 20%` с кнопками «Разморозить / Оставить на паузе» и глобальная кнопка `EMERGENCY_STOP`.
+- Добавлен API управления рубильником [api/admin/settings/route.ts](file:///Users/das/Projects/ELAR/src/app/api/admin/settings/route.ts) (строго только для роли `OWNER`) и журнал событий предохранителей.
+
+## [0.6.2] — 2026-12-21 (Шаг 5.3: Закупочный радар внутри заказа /admin/orders/[id])
+### Сделано:
+- Реализована функция [getAdminOrderProcurementRadar](file:///Users/das/Projects/ELAR/src/lib/db/admin-queries.ts) и защищенная страница [admin/orders/[id]/page.tsx](file:///Users/das/Projects/ELAR/src/app/admin/orders/%5Bid%5D/page.tsx).
+- Внутри каждого заказа менеджер видит наличие и себестоимость на **Своем складе ЭЛАР**, предложения конкурентов/поставщиков из `competitor_offers`, разницу цены и итоговую маржу сделки в ₽ и % с индикаторами риска (`>10%` / `≥20%`).
+
+## [0.6.1] — 2026-12-21 (Шаг 5.2: Закрытая Админка /admin с 2FA в группе Telegram)
+### Сделано:
+- Реализована двухфакторная аутентификация (2FA) для `/admin` ([admin-auth.ts](file:///Users/das/Projects/ELAR/src/lib/auth/admin-auth.ts), [api/admin/auth/route.ts](file:///Users/das/Projects/ELAR/src/app/api/admin/auth/route.ts)): пароль (`OWNER` / `MANAGER`) + 6-значный код в закрытую группу Telegram (с режимом безопасной заглушки `TELEGRAM_2FA_STUB=true` до подключения бота и `TELEGRAM_SOCKS5_PROXY`).
+- Создан закрытый слой админки [admin-queries.ts](file:///Users/das/Projects/ELAR/src/lib/db/admin-queries.ts), API-роуты `/api/admin/{orders,discounts,warehouse,radar-import}` и интерфейс [AdminDashboard.tsx](file:///Users/das/Projects/ELAR/src/components/AdminDashboard.tsx) на `/admin`: заказы со светофором ИНН-скоринга, ручные скидки менеджера, склад ЭЛАР и 1-клик загрузка прайсов конкурентов.
+
+## [0.6.0] — 2026-12-21 (Шаг 5.1: Разведка 18 конкурентов, Ценовой движок и Закупочный радар)
+### Сделано:
+- Проведена разведка открытых каналов всех 18 поставщиков из `content/competitors.json` без обхода капч и без зависаний: подтверждены открытые прайсы/разделы у `prominvest.spb.ru`, `opm.ru`, `letfix.ru`, `kmp-trade.ru`, `himtex.su`, `rus-bolt.ru`, `metizsnab.ru`, `1001krep.ru`, `vinto-vek.ru`, `bolt.ru`; защищенные экранами сайты выведены на шлюз 1-клик загрузки прайсов.
+- Реализован модуль ценового ядра [price-engine.ts](file:///Users/das/Projects/ELAR/src/lib/pricing/price-engine.ts): универсальный импортер прайс-листов конкурентов с пересчетом `кг / шт / 1000шт → эквивалент упаковки SKU` и аудит предохранителей владельца (`ALARM_10` и авто-рубильник `KILLSWITCH_20`).
+- Создан и запущен сервис [services/price-radar/index.ts](file:///Users/das/Projects/ELAR/services/price-radar/index.ts) (`npm run radar:sync`): загружено `17 841` предложение эталона `smetiz.ru` и `11 387` живых оптовых предложений завода/базы `prominvest.spb.ru` (СПб) в `competitor_offers`.
+
+## [0.5.2] — 2026-12-21 (Шаг 4.3: Омниканальные заказы — Telegram-бот, WhatsApp и MAX)
+### Сделано:
+- Добавлен [messengers.ts](file:///Users/das/Projects/ELAR/src/lib/integrations/messengers.ts) и встроены быстрые кнопки **Telegram / WhatsApp / MAX** в шапку терминала, «Паллету отгрузки» (с передачей состава заказа, НДС 22% и веса ТК) и окно импорта заявок.
+- Реализован **Telegram-бот заказов** ([services/telegram-order-bot/index.ts](file:///Users/das/Projects/ELAR/services/telegram-order-bot/index.ts), `npm run bot:orders`): прием списков и `.csv/.txt`, подбор через `spec-matcher.ts`, контроль порога `30 000 ₽`, проверка ИНН со скорингом и сохранение в БД (`channel = 'TELEGRAM'`).
+
+## [0.5.1] — 2026-12-21 (Шаг 4.2: Бесплатный ИНН-скоринг и печатное PDF-КП)
+### Сделано:
+- Реализован бесплатный скоринг благонадежности контрагента по ИНН ([inn-scoring.ts](file:///Users/das/Projects/ELAR/src/lib/integrations/inn-scoring.ts)): проверка статуса ЕГРЮЛ/ЕГРИП, возраста компании, уставного капитала, отметки недостоверности ФНС со светофором `GREEN / YELLOW / RED` и кэшированием на 7 дней в закрытую таблицу `inn_scoring_cache`.
+- Создана защищенная HMAC-токеном печатная форма КП / заявки на счет [quote/page.tsx](file:///Users/das/Projects/ELAR/src/app/orders/%5BorderNumber%5D/quote/page.tsx) (A4, НДС 22%, вес ТК, кнопка печати/PDF) и подключена в [CheckoutModal.tsx](file:///Users/das/Projects/ELAR/src/components/CheckoutModal.tsx).
+
+## [0.5.0] — 2026-12-21 (Шаг 4.1: Железный Купол защиты + Заказ от 30 000 ₽ по ИНН + Сверка склада)
+### Сделано:
+- Проведено сопоставление собственного склада ([warehouse-reconcile.ts](file:///Users/das/Projects/ELAR/src/lib/parser/warehouse-reconcile.ts)): `2 300` позиций привязаны к каталогу, `376` без цены у эталона активированы, `549` уникальных складских позиций добавлены на витрину с ценой ниже рынка (`-1.5%..-3%`). Итого активных SKU с ценами: `18 529`.
+- Внедрен «Железный Купол ELAR 2.0» ([shield.ts](file:///Users/das/Projects/ELAR/src/lib/security/shield.ts), [src/proxy.ts](file:///Users/das/Projects/ELAR/src/proxy.ts), [public/robots.txt](file:///Users/das/Projects/ELAR/public/robots.txt), [_export-chunk/route.ts](file:///Users/das/Projects/ELAR/src/app/api/catalog/_export-chunk/route.ts)): `HMAC`-тикет сессии, проверка `FCrDNS` поисковиков/ИИ (SEO+GEO), поведенческий rate-limit и ловушка для скрейперов.
+- Реализовано оформление заказа по 1 полю ИНН ([dadata.ts](file:///Users/das/Projects/ELAR/src/lib/integrations/dadata.ts), [by-inn/route.ts](file:///Users/das/Projects/ELAR/src/app/api/company/by-inn/route.ts), [orders/route.ts](file:///Users/das/Projects/ELAR/src/app/api/orders/route.ts), [CheckoutModal.tsx](file:///Users/das/Projects/ELAR/src/components/CheckoutModal.tsx)): проверка контрольной суммы ИНН, серверный контроль порога `≥ 30 000 ₽`, `honeypot`, тайм-чек и согласие 152-ФЗ РФ.
+
+## [0.4.2] — 2026-12-21 (Шаг 3.3: Умный импорт заявок списком / Excel / CSV)
+### Сделано:
+- Разработан алгоритм пакетного сопоставления заявок [spec-matcher.ts](file:///Users/das/Projects/ELAR/src/lib/matcher/spec-matcher.ts) + серверный API [api/catalog/match-spec/route.ts](file:///Users/das/Projects/ELAR/src/app/api/catalog/match-spec/route.ts) (разбор текста, TSV из Excel, CSV, пересчет `шт/тыс.шт/кг` в целые упаковки, подбор аналогов `DIN ↔ ГОСТ ↔ ISO`).
+- Создан интерфейс [BulkSpecImporter.tsx](file:///Users/das/Projects/ELAR/src/components/BulkSpecImporter.tsx) и встроен в [CaliperTerminal.tsx](file:///Users/das/Projects/ELAR/src/components/CaliperTerminal.tsx) с загрузкой `.csv/.tsv/.txt`, вставкой примера, выбором замен и отправкой всей заявки в «Паллету отгрузки».
+
+## [0.4.1] — 2026-12-21 (Шаг 3.2: Интерактивная «Шахматка размеров» и синонимы поиска)
+### Сделано:
+- Добавлена интерактивная **«Шахматка размеров» (`Диаметр × Длина`)** [SizeMatrixGrid.tsx](file:///Users/das/Projects/ELAR/src/components/SizeMatrixGrid.tsx) + серверный API [api/catalog/matrix/route.ts](file:///Users/das/Projects/ELAR/src/app/api/catalog/matrix/route.ts) с переключателем отображения `₽/уп. ↔ ₽/шт. ↔ ₽/кг` и фильтром по стандартам `DIN/ГОСТ/ISO`.
+- В [public-queries.ts](file:///Users/das/Projects/ELAR/src/lib/db/public-queries.ts) расширено распознавание жаргона снабженца (`цб/бц/оц`, `гц`, `жц`, `выс/вп`, `нерж`, `12х50`).
+- В [CaliperTerminal.tsx](file:///Users/das/Projects/ELAR/src/components/CaliperTerminal.tsx) добавлен мгновенный переключатель `Список и Аналоги ↔ Шахматка размеров (Ø × L)`.
+
+## [0.4.0] — 2026-12-21 (Шаг 3.1: Главная B2B-витрина «Цифровой Штангенциркуль & Кассетный Склад»)
+### Сделано:
+- Реализована главная страница [src/app/page.tsx](file:///Users/das/Projects/ELAR/src/app/page.tsx) и интерактивный B2B-терминал [CaliperTerminal.tsx](file:///Users/das/Projects/ELAR/src/components/CaliperTerminal.tsx) в утвержденном стиле «Цифровой Штангенциркуль».
+- Создан API-поиск [route.ts](file:///Users/das/Projects/ELAR/src/app/api/catalog/search/route.ts) и расширен изолированный слой [public-queries.ts](file:///Users/das/Projects/ELAR/src/lib/db/public-queries.ts): быстрый поиск по токенам, шкала диаметров `M3–M48`, фильтр длины, тумблер высокопрочки, подбор применимых аналогов (`DIN ↔ ГОСТ ↔ ISO`), продажа строго кратно упаковкам и паллета отгрузки с порогом `30 000 ₽` и весом ТК.
+
+## [0.3.5] — 2026-12-21 (Шаг 2.3: Авторские SVG-чертежи с водяным знаком ELAR.GROUP)
+### Сделано:
+- Создан генератор [blueprint-generator.ts](file:///Users/das/Projects/ELAR/src/lib/media/blueprint-generator.ts) и карта [blueprint-map.ts](file:///Users/das/Projects/ELAR/src/lib/media/blueprint-map.ts) (`npm run media:generate`).
+- Сгенерированы 12 инженерных SVG-чертежей основных групп крепежа в `public/images/blueprints/` (болты, гайки, шайбы, винты, шпильки, анкеры, саморезы, такелаж, заклепки, хомуты, дюбели, перфорированный крепеж) в стиле «Цифровой Штангенциркуль» с защитным водяным знаком **`ELAR.GROUP`**.
+
+## [0.3.4] — 2026-12-21 (Шаг 2.2: Движок парсера, санитайзер HTML, пересчет упаковок и импорт склада)
+### Сделано:
+- Утвержден уникальный дизайн Вариант №1 **«Цифровой Штангенциркуль & Кассетный Склад»** в [docs/brand.md](file:///Users/das/Projects/ELAR/docs/brand.md) с продажей строго кратно упаковкам и супер-поисковиком + аналогами в качестве главного ядра.
+- Расширена схема БД [src/lib/db/schema.ts](file:///Users/das/Projects/ELAR/src/lib/db/schema.ts): добавлены поля твердости/высокопрочности (`hardness`, `is_high_strength`), кратности упаковки (`sell_by_pack`, `pack_pieces`, `pack_weight_kg`, `price_per_pack_rub`, `price_per_piece_rub`, `price_per_kg_rub`) и чекпоинты `parser_checkpoints`.
+- Созданы модули Агента-парсера: [html-sanitizer.ts](file:///Users/das/Projects/ELAR/src/lib/parser/html-sanitizer.ts), [fastener-normalizer.ts](file:///Users/das/Projects/ELAR/src/lib/parser/fastener-normalizer.ts), [smetiz-sync.ts](file:///Users/das/Projects/ELAR/src/lib/parser/smetiz-sync.ts), [legacy-warehouse-import.ts](file:///Users/das/Projects/ELAR/src/lib/parser/legacy-warehouse-import.ts).
+- Протестирована загрузка с эталона `smetiz.ru`: загружены первые `500 SKU` (`23` категории, `109` стандартов, `4` позиции отсечены карантином цен), а также импортированы `2 850` собственных складских позиций в закрытую таблицу `warehouse_stock`.
+
+## [0.3.3] — 2026-12-21 (Назначение Агента-парсера № 26 и регламент сбора номенклатуры)
+### Сделано:
+- Назначен и регламентирован **Агент-парсер открытых прайсов, фидов и номенклатуры (Роль № 26)**: [docs/roles/parser-agent.md](file:///Users/das/Projects/ELAR/docs/roles/parser-agent.md) и русскоязычная памятка [docs/РЕГЛАМЕНТ_РАБОТЫ_АГЕНТА_ПАРСЕРА.txt](file:///Users/das/Projects/ELAR/docs/РЕГЛАМЕНТ_РАБОТЫ_АГЕНТА_ПАРСЕРА.txt).
+- Закреплены правила: фильтрация HTML-ханипотов (скрытые DOM-ловушки/ссылки), принцип «нулевого зависания» с мгновенным переключением на альтернативные открытые каналы (`sitemap.xml`, открытые прайсы `.xlsx/.csv/.yml`, `JSON-LD`), обязательная нормализация единиц измерения (`1 шт / 1000 шт / 1 кг / уп`) и санитарный карантин `> 40%`.
+- Приоритет **Шага 2.2** в `docs/plan.md` переключен на полную номенклатуру и цены по эталону `smetiz.ru` (свой склад — только фоновая подсказка для менеджера в `/admin`).
+
+## [0.3.2] — 2026-12-21 (Шаг 2.1: Архитектура и инициализация БД SQLite)
+### Сделано:
+- Установлен `better-sqlite3` и создана схема БД `data/elar.db` (12 таблиц: `categories`, `standards`, `products`, `warehouse_stock`, `competitors`, `competitor_offers`, `manager_discounts`, `inn_scoring_cache`, `orders`, `order_items`, `system_settings`, `price_engine_logs`).
+- Реализован изолированный публичный слой запросов `src/lib/db/public-queries.ts` (исключена утечка себестоимости склада, цен эталона и конкурентов).
+- Загружен справочник 18 конкурентов/поставщиков из `content/competitors.json` и базовые настройки предохранителей убытка (`10%`, `20%`, `40%`, `30 000 ₽`).
+
+## [0.3.1] — 2026-12-21 (Шаг 1.3: Инициализация ядра Next.js 16 + дизайн-система ELAR.GROUP)
+### Сделано:
+- Инициализирован чистый каркас **Next.js 16.5.3 (App Router + Turbopack) + React 19.3.1 + TypeScript 5 + Tailwind CSS 4.3.3** под **Node.js `v24.24.0` LTS / npm `11.21.3`**.
+- Создана спецификация дизайн-системы `docs/brand.md` (индустриальный B2B-терминал `ELAR.GROUP`, палитра, табличная типографика, стандарт водяного знака).
+- Настроены `src/app/globals.css`, `src/app/layout.tsx` (`lang="ru"`) и стартовый экран `src/app/page.tsx`, исключены тяжелые локальные папки (`backups`, `materials`, `data`, `storage`, `tmp`) в `tsconfig.json`.
+- Успешно пройдены `npm run build`, `scripts/check.sh` и `scripts/hacker-scan.sh` (🟢).
+
 ## [0.3.0] — 2026-12-21 (Переход на архитектуру ELAR 2.0 с нуля на Next.js)
 ### Сделано:
 - Принято стратегическое решение об отказе от платного продления 1С-Битрикс в пользу собственной сверхбыстрой B2B-платформы **ELAR 2.0 (Next.js + TypeScript + Tailwind CSS + БД)**.

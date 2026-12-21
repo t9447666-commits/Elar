@@ -1,0 +1,376 @@
+/**
+ * Инженерный нормализатор крепежа ELAR 2.0:
+ * - Маппинг стандартов и применимых аналогов DIN <-> ГОСТ <-> ISO
+ * - Выделение диаметра, длины, покрытия, твердости и высокопрочного крепежа
+ * - Двусторонний пересчет фасовок: Упаковка <-> Штуки <-> 1000 шт <-> КГ
+ * - Расчет фиксируемой цены витрины (-1% .. -3% от эталона) и карантин аномалий (> 40%)
+ */
+
+export interface StandardAnalogGroup {
+  primaryCode: string;
+  standardType: "DIN" | "GOST" | "ISO";
+  analogs: string[];
+  title: string;
+}
+
+export const STANDARD_ANALOG_GROUPS: StandardAnalogGroup[] = [
+  {
+    primaryCode: "DIN 933",
+    standardType: "DIN",
+    analogs: ["ГОСТ 7798-70", "ГОСТ 7805-70", "ISO 4017"],
+    title: "Болт с шестигранной головкой с полной резьбой",
+  },
+  {
+    primaryCode: "DIN 931",
+    standardType: "DIN",
+    analogs: ["ГОСТ 7798-70", "ГОСТ 7805-70", "ISO 4014"],
+    title: "Болт с шестигранной головкой с неполной резьбой",
+  },
+  {
+    primaryCode: "ГОСТ 7798-70",
+    standardType: "GOST",
+    analogs: ["DIN 933", "DIN 931", "ГОСТ 7805-70", "ISO 4017", "ISO 4014"],
+    title: "Болт с шестигранной головкой (класс точности B)",
+  },
+  {
+    primaryCode: "ГОСТ Р 52644-2006",
+    standardType: "GOST",
+    analogs: ["DIN 6914", "EN 14399-4"],
+    title: "Болт высокопрочный с увеличенной шестигранной головкой",
+  },
+  {
+    primaryCode: "DIN 912",
+    standardType: "DIN",
+    analogs: ["ГОСТ 11738-84", "ISO 4762"],
+    title: "Винт с цилиндрической головкой и внутренним шестигранником",
+  },
+  {
+    primaryCode: "DIN 934",
+    standardType: "DIN",
+    analogs: ["ГОСТ 5915-70", "ГОСТ 5927-70", "ISO 4032"],
+    title: "Гайка шестигранная",
+  },
+  {
+    primaryCode: "ГОСТ 5915-70",
+    standardType: "GOST",
+    analogs: ["DIN 934", "ГОСТ 5927-70", "ISO 4032"],
+    title: "Гайка шестигранная (класс точности B)",
+  },
+  {
+    primaryCode: "DIN 985",
+    standardType: "DIN",
+    analogs: ["ISO 10511"],
+    title: "Гайка самоконтрящаяся с нейлоновым кольцом",
+  },
+  {
+    primaryCode: "DIN 125",
+    standardType: "DIN",
+    analogs: ["ГОСТ 11371-78", "ISO 7089"],
+    title: "Шайба плоская нормальная",
+  },
+  {
+    primaryCode: "DIN 127",
+    standardType: "DIN",
+    analogs: ["ГОСТ 6402-70"],
+    title: "Шайба пружинная (гровер)",
+  },
+  {
+    primaryCode: "DIN 975",
+    standardType: "DIN",
+    analogs: ["ГОСТ 22042-76", "DIN 976"],
+    title: "Шпилька резьбовая метровая",
+  },
+  {
+    primaryCode: "DIN 603",
+    standardType: "DIN",
+    analogs: ["ГОСТ 7802-81"],
+    title: "Болт мебельный с полукруглой головкой и квадратным подголовком",
+  },
+];
+
+const ANALOG_LOOKUP = new Map<string, string[]>();
+for (const g of STANDARD_ANALOG_GROUPS) {
+  ANALOG_LOOKUP.set(g.primaryCode.toUpperCase(), g.analogs);
+}
+
+export function getAnalogCodes(standardCode: string | null): string[] {
+  if (!standardCode) return [];
+  const norm = standardCode.trim().toUpperCase();
+  if (ANALOG_LOOKUP.has(norm)) {
+    return ANALOG_LOOKUP.get(norm) ?? [];
+  }
+  // Поиск по префиксу (например DIN 933 -> ГОСТ 7798-70)
+  for (const [key, list] of ANALOG_LOOKUP.entries()) {
+    if (norm.startsWith(key) || key.startsWith(norm)) {
+      return list;
+    }
+  }
+  return [];
+}
+
+export interface ParsedFastenerAttributes {
+  diameter: string | null;
+  lengthMm: number | null;
+  strengthClass: string | null;
+  hardness: string | null;
+  isHighStrength: boolean;
+  coating: string | null;
+  material: string | null;
+  searchText: string;
+}
+
+/**
+ * Извлекает инженерные параметры из названия и атрибутов крепежа.
+ */
+export function parseFastenerAttributes(
+  name: string,
+  standardName: string | null,
+  rawAttributes: Array<{ code?: string; label?: string; optionLabel?: string }> = []
+): ParsedFastenerAttributes {
+  const attrMap = new Map<string, string>();
+  for (const a of rawAttributes) {
+    if (a.code && a.optionLabel) {
+      attrMap.set(a.code, String(a.optionLabel).trim());
+    }
+  }
+
+  // Диаметр и длина
+  let diameter: string | null = attrMap.get("diametr") ?? null;
+  if (diameter && /^\d+(?:[.,]\d+)?$/.test(diameter)) {
+    diameter = `M${diameter.replace(",", ".")}`;
+  }
+
+  let lengthMm: number | null = null;
+  const rawLen = attrMap.get("dlina");
+  if (rawLen) {
+    const num = Number.parseFloat(rawLen.replace(",", "."));
+    if (Number.isFinite(num) && num > 0) lengthMm = num;
+  }
+
+  // Резервное извлечение размеров из названия (М12х50, M 16x65x65, 4,8x32)
+  const dimMatch =
+    /(?:[МM]\s*)?(\d+(?:[.,]\d+)?)\s*[xх*]\s*(\d+(?:[.,]\d+)?)/i.exec(name);
+  if (dimMatch) {
+    if (!diameter) {
+      const hasM = /[МM]\s*\d/i.test(name);
+      diameter = `${hasM ? "M" : ""}${dimMatch[1].replace(",", ".")}`;
+    }
+    if (!lengthMm) {
+      const parsedLen = Number.parseFloat(dimMatch[2].replace(",", "."));
+      if (Number.isFinite(parsedLen) && parsedLen > 0) lengthMm = parsedLen;
+    }
+  }
+
+  // Класс прочности и твердость (высокопрочный крепеж)
+  let strengthClass: string | null = attrMap.get("klass_procnosti") ?? null;
+  if (!strengthClass) {
+    const scMatch =
+      /(?:кл\.?\s*пр\.?|прочн\.?)\s*(\d{1,2}(?:\.\d)?)|(\b(?:4\.6|4\.8|5\.6|5\.8|6\.8|8\.8|10\.9|12\.9)\b)|(\b(?:A2|A4|А2|А4)-(?:50|70|80)\b)/i.exec(
+        name
+      );
+    if (scMatch) {
+      strengthClass = (scMatch[1] ?? scMatch[2] ?? scMatch[3] ?? "")
+        .replace(/А/g, "A")
+        .toUpperCase();
+    }
+  }
+
+  let hardness: string | null = attrMap.get("tverdost") ?? null;
+  if (!hardness) {
+    const hvMatch = /(\d{2,3}\s*HV|HRC\s*\d{2}(?:[-–]\d{2})?)/i.exec(name);
+    if (hvMatch) {
+      hardness = hvMatch[1].toUpperCase();
+    }
+  }
+
+  const lowerName = name.toLowerCase();
+  const isHighStrength =
+    Boolean(
+      strengthClass &&
+        ["8.8", "10.9", "12.9", "10", "12"].includes(strengthClass.trim())
+    ) ||
+    Boolean(
+      hardness &&
+        /(?:200\s*HV|300\s*HV|HRC\s*(?:3[2-9]|4\d))/i.test(hardness)
+    ) ||
+    /высокопроч|40х|09г2с|30хгса|52644|din\s*6914/i.test(lowerName);
+
+  // Покрытие и материал
+  const coating =
+    attrMap.get("pokrytie") ??
+    attrMap.get("gruppa_pokrytii") ??
+    (/горяч.*цинк|гор\.?\s*ц/i.test(lowerName)
+      ? "Горячий цинк"
+      : /желт.*цинк/i.test(lowerName)
+        ? "Желтый цинк"
+        : /цинк|цб/i.test(lowerName)
+          ? "Цинк белый"
+          : /оксид|черн|фосфат/i.test(lowerName)
+            ? "Оксидированный / фосфат"
+            : null);
+
+  const material =
+    attrMap.get("material") ??
+    (/нерж|a2|a4|а2|а4|aisi/i.test(lowerName)
+      ? "Нержавеющая сталь"
+      : /латун/i.test(lowerName)
+        ? "Латунь"
+        : "Сталь");
+
+  const analogs = getAnalogCodes(standardName);
+  const searchTokens = [
+    name,
+    standardName ?? "",
+    analogs.join(" "),
+    diameter ?? "",
+    diameter && lengthMm ? `${diameter}x${lengthMm}` : "",
+    diameter && lengthMm
+      ? `${diameter.replace(/^M/i, "")}x${lengthMm}`
+      : "",
+    strengthClass ?? "",
+    hardness ?? "",
+    isHighStrength ? "высокопрочный" : "",
+    coating ?? "",
+    material ?? "",
+  ]
+    .join(" ")
+    .toLowerCase()
+    .replace(/х/g, "x")
+    .replace(/м(?=\d)/g, "m")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return {
+    diameter,
+    lengthMm,
+    strengthClass,
+    hardness,
+    isHighStrength,
+    coating,
+    material,
+    searchText: searchTokens,
+  };
+}
+
+export interface PackagingPricesResult {
+  packPieces: number;
+  packWeightKg: number;
+  weightPer1000Kg: number;
+  pricePerPackRub: number;
+  pricePerPieceRub: number;
+  pricePerKgRub: number;
+}
+
+/**
+ * Двусторонний пересчет цен "Упаковка <-> Штуки <-> 1000 шт <-> КГ".
+ * Входная benchmarkPackPriceRub — цена эталона за 1 тарное место (упаковку).
+ */
+export function calculatePackAndUnitPrices(params: {
+  benchmarkPriceRub: number;
+  discountPercent: number;
+  unit: string;
+  quantityInPackaging: number | null;
+  countInPackage: number | null;
+  weightPer1000Kg: number | null;
+}): PackagingPricesResult {
+  const discountedPackPrice =
+    Math.round(
+      params.benchmarkPriceRub * (1 - params.discountPercent / 100) * 100
+    ) / 100;
+
+  const weightPer1000Kg =
+    params.weightPer1000Kg && params.weightPer1000Kg > 0
+      ? params.weightPer1000Kg
+      : 0;
+
+  const unitNorm = params.unit.toLowerCase().trim();
+  let packPieces =
+    params.countInPackage && params.countInPackage > 0
+      ? Math.round(params.countInPackage)
+      : 1;
+  let packWeightKg =
+    unitNorm.startsWith("кг") && params.quantityInPackaging && params.quantityInPackaging > 0
+      ? params.quantityInPackaging
+      : 0;
+
+  // Если цена за штуки/упак, а packPieces == 1, берем quantityInPackaging как кол-во штук
+  if (
+    (unitNorm.startsWith("шт") || unitNorm.startsWith("уп")) &&
+    packPieces <= 1 &&
+    params.quantityInPackaging &&
+    params.quantityInPackaging > 1
+  ) {
+    packPieces = Math.round(params.quantityInPackaging);
+  }
+
+  // Если вес упаковки не задан, но известен вес 1000 шт и число штук в упаковке
+  if (packWeightKg <= 0 && weightPer1000Kg > 0 && packPieces > 0) {
+    packWeightKg = Math.round(((weightPer1000Kg * packPieces) / 1000) * 1000) / 1000;
+  }
+
+  // Если число штук не задано, но известен вес упаковки (в кг) и вес 1000 шт
+  if (unitNorm.startsWith("кг") && packPieces <= 1 && packWeightKg > 0 && weightPer1000Kg > 0) {
+    packPieces = Math.max(1, Math.round((packWeightKg * 1000) / weightPer1000Kg));
+  }
+
+  const pricePerPackRub = discountedPackPrice;
+  const pricePerPieceRub =
+    packPieces > 0
+      ? Math.round((pricePerPackRub / packPieces) * 10000) / 10000
+      : pricePerPackRub;
+
+  let pricePerKgRub = 0;
+  if (unitNorm.startsWith("кг") && packWeightKg > 0) {
+    pricePerKgRub = Math.round((pricePerPackRub / packWeightKg) * 100) / 100;
+  } else if (packWeightKg > 0) {
+    pricePerKgRub = Math.round((pricePerPackRub / packWeightKg) * 100) / 100;
+  } else if (weightPer1000Kg > 0 && pricePerPieceRub > 0) {
+    pricePerKgRub =
+      Math.round(((pricePerPieceRub * 1000) / weightPer1000Kg) * 100) / 100;
+  }
+
+  return {
+    packPieces,
+    packWeightKg,
+    weightPer1000Kg,
+    pricePerPackRub,
+    pricePerPieceRub,
+    pricePerKgRub,
+  };
+}
+
+/**
+ * Возвращает случайный дисконт в диапазоне [minPct, maxPct] (по умолчанию 1.0..3.0%),
+ * фиксируемый в БД до следующего цикла обновления.
+ */
+export function generateFixedBenchmarkDiscount(
+  minPct = 1.0,
+  maxPct = 3.0
+): number {
+  const raw = minPct + Math.random() * (maxPct - minPct);
+  return Math.round(raw * 100) / 100;
+}
+
+/**
+ * Проверяет цену на технический сбой или падение > 40% (карантин).
+ */
+export function isPriceAnomalous(
+  prevBenchmarkPrice: number | null,
+  newBenchmarkPrice: number,
+  maxDropPercent = 40
+): { anomalous: boolean; reason: string | null } {
+  if (!Number.isFinite(newBenchmarkPrice) || newBenchmarkPrice <= 0.05) {
+    return { anomalous: true, reason: "Нулевая или копеечная цена эталона" };
+  }
+  if (prevBenchmarkPrice && prevBenchmarkPrice > 0) {
+    const dropPct =
+      ((prevBenchmarkPrice - newBenchmarkPrice) / prevBenchmarkPrice) * 100;
+    if (dropPct > maxDropPercent) {
+      return {
+        anomalous: true,
+        reason: `Резкий обвал цены на ${dropPct.toFixed(1)}% (> ${maxDropPercent}%)`,
+      };
+    }
+  }
+  return { anomalous: false, reason: null };
+}

@@ -1,0 +1,480 @@
+import { getDb } from "./index";
+import { getBlueprintPath } from "../media/blueprint-map";
+
+export interface PublicProductDTO {
+  id: number;
+  sku: string;
+  slug: string;
+  name: string;
+  categorySlug: string | null;
+  categoryName: string | null;
+  standardCode: string | null;
+  analogCodes: string[];
+  diameter: string | null;
+  lengthMm: number | null;
+  strengthClass: string | null;
+  hardness: string | null;
+  isHighStrength: boolean;
+  coating: string | null;
+  material: string | null;
+  unit: string;
+  packPieces: number;
+  packWeightKg: number;
+  weightPer1000Kg: number;
+  pricePerPackRub: number;
+  pricePerPieceRub: number;
+  pricePerKgRub: number;
+  inStock: boolean;
+  blueprintPath: string;
+}
+
+export interface PublicCategoryDTO {
+  id: number;
+  slug: string;
+  name: string;
+  productCount: number;
+  blueprintPath: string;
+}
+
+export interface CatalogStatsDTO {
+  productsCount: number;
+  categoriesCount: number;
+  standardsCount: number;
+}
+
+interface RawProductRow {
+  id: number;
+  sku: string;
+  slug: string;
+  name: string;
+  categorySlug: string | null;
+  categoryName: string | null;
+  standardCode: string | null;
+  analogCodesJson: string | null;
+  diameter: string | null;
+  lengthMm: number | null;
+  strengthClass: string | null;
+  hardness: string | null;
+  isHighStrength: number;
+  coating: string | null;
+  material: string | null;
+  unit: string;
+  packPieces: number;
+  packWeightKg: number;
+  weightPer1000Kg: number;
+  pricePerPackRub: number;
+  pricePerPieceRub: number;
+  pricePerKgRub: number;
+  managerDiscountPercent: number;
+  benchmarkInStock: number;
+}
+
+function mapProductRow(r: RawProductRow): PublicProductDTO {
+  const factor = Math.max(0, 1 - (r.managerDiscountPercent || 0) / 100);
+  let analogCodes: string[] = [];
+  if (r.analogCodesJson) {
+    try {
+      const parsed = JSON.parse(r.analogCodesJson);
+      if (Array.isArray(parsed)) analogCodes = parsed.map(String);
+    } catch {
+      analogCodes = [];
+    }
+  }
+
+  return {
+    id: r.id,
+    sku: r.sku,
+    slug: r.slug,
+    name: r.name,
+    categorySlug: r.categorySlug,
+    categoryName: r.categoryName,
+    standardCode: r.standardCode,
+    analogCodes,
+    diameter: r.diameter,
+    lengthMm: r.lengthMm,
+    strengthClass: r.strengthClass,
+    hardness: r.hardness,
+    isHighStrength: r.isHighStrength === 1,
+    coating: r.coating,
+    material: r.material,
+    unit: r.unit,
+    packPieces: r.packPieces || 1,
+    packWeightKg: r.packWeightKg || 0,
+    weightPer1000Kg: r.weightPer1000Kg || 0,
+    pricePerPackRub: Math.round(r.pricePerPackRub * factor * 100) / 100,
+    pricePerPieceRub: Math.round(r.pricePerPieceRub * factor * 10000) / 10000,
+    pricePerKgRub: Math.round(r.pricePerKgRub * factor * 100) / 100,
+    inStock: r.benchmarkInStock === 1,
+    blueprintPath: getBlueprintPath(r.categoryName || r.name),
+  };
+}
+
+const BASE_SELECT = `
+  SELECT
+    p.id,
+    p.sku,
+    p.slug,
+    p.name,
+    c.slug AS categorySlug,
+    c.name AS categoryName,
+    s.code AS standardCode,
+    s.analog_codes AS analogCodesJson,
+    p.diameter,
+    p.length_mm AS lengthMm,
+    p.strength_class AS strengthClass,
+    p.hardness,
+    p.is_high_strength AS isHighStrength,
+    p.coating,
+    p.material,
+    p.unit,
+    p.pack_pieces AS packPieces,
+    p.pack_weight_kg AS packWeightKg,
+    p.weight_per_1000_kg AS weightPer1000Kg,
+    p.price_per_pack_rub AS pricePerPackRub,
+    p.price_per_piece_rub AS pricePerPieceRub,
+    p.price_per_kg_rub AS pricePerKgRub,
+    p.manager_discount_percent AS managerDiscountPercent,
+    p.benchmark_in_stock AS benchmarkInStock
+  FROM products p
+  LEFT JOIN categories c ON c.id = p.category_id
+  LEFT JOIN standards s ON s.id = p.standard_id
+`;
+
+export function getCatalogStats(): CatalogStatsDTO {
+  const db = getDb();
+  const products = db
+    .prepare(
+      "SELECT COUNT(*) AS cnt FROM products WHERE is_active = 1 AND is_frozen = 0 AND price_per_pack_rub > 0"
+    )
+    .get() as { cnt: number };
+  const categories = db
+    .prepare("SELECT COUNT(*) AS cnt FROM categories WHERE is_active = 1")
+    .get() as { cnt: number };
+  const standards = db
+    .prepare("SELECT COUNT(*) AS cnt FROM standards")
+    .get() as { cnt: number };
+
+  return {
+    productsCount: products.cnt,
+    categoriesCount: categories.cnt,
+    standardsCount: standards.cnt,
+  };
+}
+
+export function getPublicCategories(): PublicCategoryDTO[] {
+  const db = getDb();
+  const rows = db
+    .prepare(
+      `SELECT
+        c.id,
+        c.slug,
+        c.name,
+        COUNT(p.id) AS productCount
+      FROM categories c
+      LEFT JOIN products p ON p.category_id = c.id AND p.is_active = 1 AND p.is_frozen = 0 AND p.price_per_pack_rub > 0
+      WHERE c.is_active = 1
+      GROUP BY c.id
+      HAVING productCount > 0
+      ORDER BY productCount DESC, c.name ASC`
+    )
+    .all() as Array<{ id: number; slug: string; name: string; productCount: number }>;
+
+  return rows.map((r) => ({
+    ...r,
+    blueprintPath: getBlueprintPath(r.name),
+  }));
+}
+
+function normalizeSearchQuery(raw: string): string[] {
+  const expanded = ` ${raw.trim().toLowerCase()} `
+    .replace(/х/g, "x")
+    .replace(/\*/g, "x")
+    .replace(/м(?=\d)/g, "m")
+    .replace(/(?<=[\s,;()/-])(?:цб|бц|оц)(?=[\s,;()/-])/g, "цинк")
+    .replace(/(?<=[\s,;()/-])(?:гц|гор\.?\s*ц)(?=[\s,;()/-])/g, "горяч")
+    .replace(/(?<=[\s,;()/-])жц(?=[\s,;()/-])/g, "желт")
+    .replace(/(?<=[\s,;()/-])(?:выс|вп)(?=[\s,;()/-])/g, "высокопрочный")
+    .replace(/(?<=[\s,;()/-])нерж(?=[\s,;()/-])/g, "нержавеющая");
+
+  return expanded
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length > 0)
+    .slice(0, 8);
+}
+
+export interface SearchProductsParams {
+  q?: string;
+  categorySlug?: string;
+  diameter?: string;
+  lengthMin?: number;
+  lengthMax?: number;
+  highStrengthOnly?: boolean;
+  limit?: number;
+}
+
+/**
+ * Продвинутый поиск витрины ELAR.GROUP:
+ * поддерживает токены размеров (m12x50, 12x50), синонимы стандартов,
+ * фильтр шкалы штангенциркуля и высокопрочного крепежа.
+ */
+export function searchPublicProductsAdvanced(
+  params: SearchProductsParams
+): PublicProductDTO[] {
+  const db = getDb();
+  const safeLimit = Math.min(Math.max(params.limit ?? 40, 1), 120);
+  const where: string[] = [
+    "p.is_active = 1",
+    "p.is_frozen = 0",
+    "p.price_per_pack_rub > 0",
+  ];
+  const args: unknown[] = [];
+
+  if (params.categorySlug && params.categorySlug !== "all") {
+    where.push("c.slug = ?");
+    args.push(params.categorySlug);
+  }
+
+  if (params.diameter && params.diameter !== "all") {
+    const cleanDia = params.diameter.trim().replace(/^M/i, "");
+    where.push("(UPPER(p.diameter) = UPPER(?) OR UPPER(p.diameter) = UPPER(?))");
+    args.push(`M${cleanDia}`, cleanDia);
+  }
+
+  if (typeof params.lengthMin === "number" && Number.isFinite(params.lengthMin)) {
+    where.push("p.length_mm >= ?");
+    args.push(params.lengthMin);
+  }
+
+  if (typeof params.lengthMax === "number" && Number.isFinite(params.lengthMax)) {
+    where.push("p.length_mm <= ?");
+    args.push(params.lengthMax);
+  }
+
+  if (params.highStrengthOnly) {
+    where.push("p.is_high_strength = 1");
+  }
+
+  if (params.q && params.q.trim().length > 0) {
+    const tokens = normalizeSearchQuery(params.q);
+    for (const token of tokens) {
+      where.push("(p.search_text LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(p.sku) LIKE ?)");
+      const pat = `%${token}%`;
+      args.push(pat, pat, pat);
+    }
+  }
+
+  const sql = `
+    ${BASE_SELECT}
+    WHERE ${where.join(" AND ")}
+    ORDER BY p.benchmark_in_stock DESC, p.is_high_strength DESC, p.id ASC
+    LIMIT ?
+  `;
+  args.push(safeLimit);
+
+  const rows = db.prepare(sql).all(...args) as RawProductRow[];
+  return rows.map(mapProductRow);
+}
+
+/**
+ * Подбор применимых аналогов по стандартам DIN <-> ГОСТ <-> ISO
+ * или альтернативных вариантов (покрытие/прочность) того же размера.
+ */
+export function findProductAnalogs(sku: string, limit = 8): PublicProductDTO[] {
+  const db = getDb();
+  const target = db
+    .prepare(`${BASE_SELECT} WHERE p.sku = ? LIMIT 1`)
+    .get(sku) as RawProductRow | undefined;
+
+  if (!target) return [];
+
+  const dto = mapProductRow(target);
+  const whereParts: string[] = [
+    "p.is_active = 1",
+    "p.is_frozen = 0",
+    "p.price_per_pack_rub > 0",
+    "p.sku != ?",
+  ];
+  const args: unknown[] = [sku];
+
+  // Фильтр по точному совпадению размера, если размер известен
+  if (dto.diameter && dto.lengthMm) {
+    whereParts.push("UPPER(p.diameter) = UPPER(?)");
+    whereParts.push("p.length_mm = ?");
+    args.push(dto.diameter, dto.lengthMm);
+  } else if (dto.diameter) {
+    whereParts.push("UPPER(p.diameter) = UPPER(?)");
+    args.push(dto.diameter);
+  } else if (target.standardCode) {
+    // По категории и стандартам-аналогам
+    whereParts.push("p.category_id = (SELECT category_id FROM products WHERE sku = ?)");
+    args.push(sku);
+  }
+
+  // Приоритет: сначала стандарты-аналоги, затем та же категория
+  if (dto.analogCodes.length > 0) {
+    const placeholders = dto.analogCodes.map(() => "LOWER(s.code) LIKE ?").join(" OR ");
+    const analogArgs = dto.analogCodes.map((a) => `%${a.toLowerCase()}%`);
+    const sqlAnalogs = `
+      ${BASE_SELECT}
+      WHERE ${whereParts.join(" AND ")} AND (${placeholders})
+      ORDER BY p.price_per_piece_rub ASC
+      LIMIT ?
+    `;
+    const exactAnalogs = db
+      .prepare(sqlAnalogs)
+      .all(...args, ...analogArgs, limit) as RawProductRow[];
+    if (exactAnalogs.length > 0) {
+      return exactAnalogs.map(mapProductRow);
+    }
+  }
+
+  const sqlFallback = `
+    ${BASE_SELECT}
+    WHERE ${whereParts.join(" AND ")}
+    ORDER BY p.price_per_piece_rub ASC
+    LIMIT ?
+  `;
+  const rows = db.prepare(sqlFallback).all(...args, limit) as RawProductRow[];
+  return rows.map(mapProductRow);
+}
+
+export interface MatrixStandardOption {
+  code: string;
+  count: number;
+}
+
+export interface SizeMatrixDTO {
+  availableStandards: MatrixStandardOption[];
+  diameters: string[];
+  lengths: number[];
+  cells: Record<string, PublicProductDTO[]>;
+  totalMatched: number;
+}
+
+function parseDiameterNumeric(d: string): number {
+  const num = Number.parseFloat(d.replace(/[^0-9.,]/g, "").replace(",", "."));
+  return Number.isFinite(num) ? num : 9999;
+}
+
+/**
+ * Данные для интерактивной «Шахматки размеров» (Диаметр x Длина).
+ */
+export function getSizeMatrixData(params: {
+  categorySlug?: string;
+  standardCode?: string;
+  highStrengthOnly?: boolean;
+}): SizeMatrixDTO {
+  const db = getDb();
+
+  const stdWhere: string[] = [
+    "p.is_active = 1",
+    "p.is_frozen = 0",
+    "p.price_per_pack_rub > 0",
+    "p.diameter IS NOT NULL",
+    "p.length_mm IS NOT NULL",
+    "s.code IS NOT NULL",
+  ];
+  const stdArgs: unknown[] = [];
+
+  if (params.categorySlug && params.categorySlug !== "all") {
+    stdWhere.push("c.slug = ?");
+    stdArgs.push(params.categorySlug);
+  }
+  if (params.highStrengthOnly) {
+    stdWhere.push("p.is_high_strength = 1");
+  }
+
+  const availableStandards = db
+    .prepare(
+      `SELECT s.code, COUNT(p.id) AS count
+       FROM products p
+       LEFT JOIN categories c ON c.id = p.category_id
+       LEFT JOIN standards s ON s.id = p.standard_id
+       WHERE ${stdWhere.join(" AND ")}
+       GROUP BY s.code
+       ORDER BY count DESC
+       LIMIT 18`
+    )
+    .all(...stdArgs) as MatrixStandardOption[];
+
+  const prodWhere: string[] = [
+    "p.is_active = 1",
+    "p.is_frozen = 0",
+    "p.price_per_pack_rub > 0",
+    "p.diameter IS NOT NULL",
+    "p.length_mm IS NOT NULL",
+  ];
+  const prodArgs: unknown[] = [];
+
+  if (params.categorySlug && params.categorySlug !== "all") {
+    prodWhere.push("c.slug = ?");
+    prodArgs.push(params.categorySlug);
+  }
+  if (params.standardCode && params.standardCode !== "all") {
+    prodWhere.push("s.code = ?");
+    prodArgs.push(params.standardCode);
+  }
+  if (params.highStrengthOnly) {
+    prodWhere.push("p.is_high_strength = 1");
+  }
+
+  const rows = db
+    .prepare(
+      `${BASE_SELECT}
+       WHERE ${prodWhere.join(" AND ")}
+       ORDER BY p.price_per_pack_rub ASC
+       LIMIT 600`
+    )
+    .all(...prodArgs) as RawProductRow[];
+
+  const diameterSet = new Set<string>();
+  const lengthSet = new Set<number>();
+  const cells: Record<string, PublicProductDTO[]> = {};
+
+  for (const r of rows) {
+    const dto = mapProductRow(r);
+    if (!dto.diameter || !dto.lengthMm) continue;
+    const dia = dto.diameter.toUpperCase();
+    const len = dto.lengthMm;
+
+    diameterSet.add(dia);
+    lengthSet.add(len);
+    const key = `${dia}|${len}`;
+    if (!cells[key]) cells[key] = [];
+    if (cells[key].length < 6) {
+      cells[key].push(dto);
+    }
+  }
+
+  const diameters = Array.from(diameterSet)
+    .sort((a, b) => parseDiameterNumeric(a) - parseDiameterNumeric(b))
+    .slice(0, 22);
+  const lengths = Array.from(lengthSet)
+    .sort((a, b) => a - b)
+    .slice(0, 24);
+
+  return {
+    availableStandards,
+    diameters,
+    lengths,
+    cells,
+    totalMatched: rows.length,
+  };
+}
+
+/**
+ * Получает одну публичную карточку товара по slug для SEO, Яндекс.Товаров и Директа.
+ */
+export function getPublicProductBySlug(slug: string): PublicProductDTO | null {
+  const db = getDb();
+  const row = db
+    .prepare(
+      `${BASE_SELECT}
+       WHERE p.slug = ? AND p.is_active = 1 AND p.is_frozen = 0 AND p.price_per_pack_rub > 0
+       LIMIT 1`
+    )
+    .get(slug) as RawProductRow | undefined;
+
+  return row ? mapProductRow(row) : null;
+}

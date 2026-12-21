@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+:root {
+  --elar-bg: #f8fafc;
+  --elar-surface: #ffffff;
+  --elar-dark: #0f172a;
+  --elar-slate: #1e293b;
+  --elar-border: #e2e8f0;
+  --elar-text: #0f172a;
+  --elar-muted: #475569;
+  --elar-amber: #d97706;
+  --elar-amber-hover: #b45309;
+  --elar-blue: #1d4ed8;
+  --elar-green: #16a34a;
+  --elar-yellow: #ca8a04;
+  --elar-red: #dc2626;
+}
+
+@theme inline {
+  --color-background: var(--elar-bg);
+  --color-foreground: var(--elar-text);
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+html,
+body {
+  background-color: var(--elar-bg);
+  color: var(--elar-text);
+  font-family: var(--font-sans);
+  overflow-x: clip;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

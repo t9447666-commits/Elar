@@ -24,8 +24,8 @@ if ! grep -q '^WATERMARK=ELAR.GROUP$' "$ROOT_DIR/.project-identity" 2>/dev/null;
 fi
 
 ROLE_COUNT=$(find "$ROOT_DIR/docs/roles" -maxdepth 1 -name '*.md' | wc -l | tr -d ' ')
-if [ "$ROLE_COUNT" -lt 25 ]; then
-  echo "❌ Неполный каталог ролей: найдено $ROLE_COUNT (ожидается 25)"
+if [ "$ROLE_COUNT" -lt 26 ]; then
+  echo "❌ Неполный каталог ролей: найдено $ROLE_COUNT (ожидается 26)"
   ERRORS=$((ERRORS + 1))
 else
   echo "✅ Каталог ролей в порядке: $ROLE_COUNT файлов"

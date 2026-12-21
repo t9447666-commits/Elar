@@ -1,0 +1,54 @@
+================================================================================
+ИНСТРУКЦИЯ ПО ВЫКЛАДКЕ ELAR 2.0 (ELAR.GROUP) НА РОССИЙСКИЙ VPS (152-ФЗ РФ)
+================================================================================
+
+1. ТРЕБОВАНИЯ К СЕРВЕРУ (СТРОГО В РФ ПО 152-ФЗ):
+   - ОС: Ubuntu 24.04 LTS (2–4 vCPU, 4–8 ГБ RAM, 40+ ГБ NVMe SSD).
+   - Открытые порты: 22 (SSH по ключам), 80 и 443 (Nginx HTTPS).
+
+2. УСТАНОВКА ОКРУЖЕНИЯ НА VPS:
+   sudo apt update && sudo apt install -y nginx certbot python3-certbot-nginx git build-essential
+   curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
+   sudo apt install -y nodejs
+   sudo npm install -g pm2
+
+3. РАЗВЕРТЫВАНИЕ ПРОЕКТА И БАЗЫ ДАННЫХ:
+   sudo mkdir -p /var/www/elar && sudo chown -R $USER:$USER /var/www/elar
+   git clone https://github.com/t9447666-commits/Elar.git /var/www/elar
+   cd /var/www/elar
+   npm ci
+   cp .env.example .env
+   # Заполните в .env секреты:
+   # - NODE_ENV=production
+   # - SESSION_SECRET (длинная случайная строка 32+ символов)
+   # - ADMIN_PASSWORD_HASH и MANAGER_PASSWORD_HASH
+   # - DADATA_API_KEY
+   # - YML_FEED_SECRET (секретный ключ для Яндекс.Товаров)
+   # - TELEGRAM_ORDER_BOT_TOKEN, TELEGRAM_OWNER_BOT_TOKEN, TELEGRAM_ADMIN_CHAT_ID
+   # - TELEGRAM_SOCKS5_PROXY (при необходимости) и TELEGRAM_2FA_STUB=false
+
+   # Перенесите готовую локальную базу data/elar.db на сервер через scp:
+   # scp data/elar.db user@VPS_IP:/var/www/elar/data/elar.db
+   # Либо инициализируйте с нуля: npm run db:init && npm run radar:sync -- --with-smetiz
+
+   npm run build
+
+4. ЗАПУСК ЧЕРЕЗ PM2 (САЙТ + БОТЫ + НОЧНОЙ РАДАР ЦЕН В 03:15):
+   pm2 start deploy/ecosystem.config.cjs
+   pm2 save
+   pm2 startup
+
+5. НАСТРОЙКА NGINX И БЕСПЛАТНОГО SSL-СЕРТИФИКАТА:
+   sudo cp deploy/nginx-elar.conf /etc/nginx/sites-available/elar.group
+   sudo ln -sf /etc/nginx/sites-available/elar.group /etc/nginx/sites-enabled/elar.group
+   sudo certbot --nginx -d elar.group -d www.elar.group
+   sudo nginx -t && sudo systemctl reload nginx
+
+6. ПОДКЛЮЧЕНИЕ ФИДА В ЯНДЕКС.ТОВАРЫ И ДИРЕКТ:
+   Укажите в кабинете Яндекс.Товаров секретную ссылку:
+   https://elar.group/api/feeds/yandex/<ВАШ_YML_FEED_SECRET>
+
+7. ЕЖЕДНЕВНЫЙ АВТОБЭКАП БАЗЫ ЗАКАЗОВ И СКЛАДА (CRON):
+   Добавьте в crontab -e:
+   30 2 * * * /bin/bash /var/www/elar/scripts/backup.sh nightly-prod
+================================================================================

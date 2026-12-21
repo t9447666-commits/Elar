@@ -1,0 +1,40 @@
+{
+  "name": "elar-platform",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "db:init": "tsx src/lib/db/init.ts",
+    "sync:smetiz": "tsx src/lib/parser/smetiz-sync.ts",
+    "import:warehouse": "tsx src/lib/parser/legacy-warehouse-import.ts",
+    "reconcile:warehouse": "tsx src/lib/parser/warehouse-reconcile.ts",
+    "media:generate": "tsx src/lib/media/blueprint-generator.ts",
+    "bot:orders": "tsx services/telegram-order-bot/index.ts",
+    "bot:owner": "tsx services/telegram-owner-bot/index.ts",
+    "radar:sync": "tsx services/price-radar/index.ts"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.3",
+    "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
+    "typescript": "^5"
+  }
+}
