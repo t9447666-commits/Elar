@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   findProductAnalogs,
+  getAvailableDiameters,
   getCatalogStats,
   searchPublicProductsAdvanced,
 } from "@/lib/db/public-queries";
@@ -26,7 +27,10 @@ export async function GET(request: NextRequest) {
     const diameter = searchParams.get("diameter") ?? undefined;
     const lenMinRaw = searchParams.get("lenMin");
     const lenMaxRaw = searchParams.get("lenMax");
+    const lenExactRaw = searchParams.get("lenExact");
     const highStrengthOnly = searchParams.get("hs") === "1";
+    const strengthClass = searchParams.get("strength") ?? undefined;
+    const standardQuery = searchParams.get("std") ?? undefined;
     const subtypeRaw = searchParams.get("subtype") ?? "";
     const finishRaw = searchParams.get("finish") ?? "";
 
@@ -43,21 +47,34 @@ export async function GET(request: NextRequest) {
 
     const lengthMin = lenMinRaw ? Number.parseFloat(lenMinRaw) : undefined;
     const lengthMax = lenMaxRaw ? Number.parseFloat(lenMaxRaw) : undefined;
+    const exactLengthMm = lenExactRaw
+      ? Number.parseFloat(lenExactRaw.replace(",", "."))
+      : undefined;
 
-    const products = searchPublicProductsAdvanced({
+    const queryParams = {
       q,
       categorySlug,
       diameter,
       lengthMin: Number.isFinite(lengthMin) ? lengthMin : undefined,
       lengthMax: Number.isFinite(lengthMax) ? lengthMax : undefined,
+      exactLengthMm:
+        exactLengthMm !== undefined &&
+        Number.isFinite(exactLengthMm) &&
+        exactLengthMm > 0
+          ? exactLengthMm
+          : undefined,
       highStrengthOnly,
+      strengthClass,
+      standardQuery,
       subtypeTokens,
       finishTokens,
       limit: 50,
-    });
+    };
 
+    const products = searchPublicProductsAdvanced(queryParams);
+    const availableDiameters = getAvailableDiameters(queryParams);
     const stats = getCatalogStats();
-    return NextResponse.json({ products, stats });
+    return NextResponse.json({ products, availableDiameters, stats });
   } catch (err) {
     console.error("Ошибка поиска каталога:", err);
     return NextResponse.json(

@@ -1,5 +1,17 @@
 # Летопись версий проекта ELAR (`elar.group`)
 
+## [1.0.7] — 2026-12-22 (Шаг 7.5: Правки менеджера Лерчика по фильтрам, покрытиям HDG/YZN и прокси Telegram)
+### Сделано:
+- В локальный `.env` (вне Git) сохранен SOCKS5-прокси `TELEGRAM_SOCKS5_PROXY` для стабильной работы Telegram-ботов.
+- В [elar-naming-canonizer.ts](file:///Users/das/Projects/ELAR/src/lib/parser/elar-naming-canonizer.ts) и [canonize-catalog.ts](file:///Users/das/Projects/ELAR/src/lib/parser/canonize-catalog.ts) покрытия переведены на международные коды **`HDG`** (вместо `Гор.Zn`) и **`YZN`** (вместо `ZnЖ`), выполнен пересчет каталога (`56 852` позиций).
+- В [context-filters.ts](file:///Users/das/Projects/ELAR/src/lib/catalog/context-filters.ts), [public-queries.ts](file:///Users/das/Projects/ELAR/src/lib/db/public-queries.ts), [api/catalog/search/route.ts](file:///Users/das/Projects/ELAR/src/app/api/catalog/search/route.ts), [page.tsx](file:///Users/das/Projects/ELAR/src/app/page.tsx) и [CaliperTerminal.tsx](file:///Users/das/Projects/ELAR/src/components/CaliperTerminal.tsx) реализованы все 4 замечания менеджера:
+  1. Динамическая шкала диаметров `getAvailableDiameters()` строго по фактическому наличию в поиске (включая `М18`, `М22`, `М27` и др.);
+  2. Ручной ввод стандарта/типа в строке `ТИП / СТАНДАРТ`;
+  3. Линейка выбора классов прочности `4,8`, `5,8`, `6,8`, `8,8`, `10,9`, `12,9`;
+  4. Поле ручного ввода точной длины в мм;
+  5. Разделение нержавеющей стали на отдельные кнопки **`Нерж. А2`** и **`Нерж. А4`**, а также фильтры **`Гор. цинк (HDG)`** и **`Желт. цинк (YZN)`**.
+- Все 4 обращения менеджера в `/admin` переведены в статус `DONE`.
+
 ## [1.0.6] — 2026-12-22 (Шаг 7.4-Б: Парсеры открытой матрицы Лерчика, правило общего прайса ОПМ и импорт Excel)
 ### Сделано:
 - В [price-engine.ts](file:///Users/das/Projects/ELAR/src/lib/pricing/price-engine.ts) и [opm-sklad-sync.ts](file:///Users/das/Projects/ELAR/src/lib/parser/opm-sklad-sync.ts) уточнено правило по ОПМ: скидка `1–3%` для витрины считается **от открытых конкурентов** или **от расчетного общего прайса ОПМ (`+25%` к дилерской закупке)**, а не от дилерской цены Лерчика (чтобы исключить продажу в убыток при перекупке).

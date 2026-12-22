@@ -8,7 +8,10 @@ import {
   buildPalletMessageText,
   getMessengerLinks,
 } from "@/lib/integrations/messengers";
-import { resolveContextFilterProfile } from "@/lib/catalog/context-filters";
+import {
+  STRENGTH_CLASS_OPTIONS,
+  resolveContextFilterProfile,
+} from "@/lib/catalog/context-filters";
 import type {
   CatalogStatsDTO,
   PublicCategoryDTO,
@@ -19,6 +22,7 @@ interface CaliperTerminalProps {
   initialProducts: PublicProductDTO[];
   categories: PublicCategoryDTO[];
   initialStats: CatalogStatsDTO;
+  initialDiameters?: string[];
 }
 
 interface CartItem {
@@ -48,11 +52,15 @@ export default function CaliperTerminal({
   initialProducts,
   categories,
   initialStats,
+  initialDiameters,
 }: CaliperTerminalProps) {
   const [query, setQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [selectedDiameter, setSelectedDiameter] = useState("all");
   const [selectedLengthId, setSelectedLengthId] = useState("all");
+  const [exactLengthInput, setExactLengthInput] = useState("");
+  const [customStandard, setCustomStandard] = useState("");
+  const [selectedStrengthClass, setSelectedStrengthClass] = useState("all");
   const [selectedSubtypeId, setSelectedSubtypeId] = useState<string | null>(null);
   const [selectedFinishId, setSelectedFinishId] = useState<string | null>(null);
   const [highStrengthOnly, setHighStrengthOnly] = useState(false);
@@ -64,6 +72,11 @@ export default function CaliperTerminal({
 
   const [filteredProducts, setFilteredProducts] =
     useState<PublicProductDTO[]>(initialProducts);
+  const [dynamicDiameters, setDynamicDiameters] = useState<string[] | null>(
+    initialDiameters && initialDiameters.length > 0
+      ? ["all", ...initialDiameters]
+      : null
+  );
   const [stats, setStats] = useState<CatalogStatsDTO>(initialStats);
   const [loading, setLoading] = useState(false);
 
@@ -81,16 +94,27 @@ export default function CaliperTerminal({
     selectedCategory !== "all" ||
     selectedDiameter !== "all" ||
     selectedLengthId !== "all" ||
+    exactLengthInput.trim().length > 0 ||
+    customStandard.trim().length > 0 ||
+    selectedStrengthClass !== "all" ||
     selectedSubtypeId !== null ||
     selectedFinishId !== null ||
     highStrengthOnly;
 
   const products = hasFilters ? filteredProducts : initialProducts;
+  const displayedDiameters =
+    hasFilters && dynamicDiameters
+      ? dynamicDiameters
+      : !hasFilters && initialDiameters && initialDiameters.length > 0
+        ? ["all", ...initialDiameters]
+        : contextProfile.diameters;
 
   function handleSelectCategory(slug: string) {
     setSelectedCategory(slug);
     setSelectedDiameter("all");
     setSelectedLengthId("all");
+    setExactLengthInput("");
+    setSelectedStrengthClass("all");
     setSelectedSubtypeId(null);
     setSelectedFinishId(null);
   }
@@ -105,9 +129,10 @@ export default function CaliperTerminal({
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const lenRange = contextProfile.showLength
-          ? contextProfile.lengthPresets.find((l) => l.id === selectedLengthId)
-          : undefined;
+        const lenRange =
+          contextProfile.showLength && !exactLengthInput.trim()
+            ? contextProfile.lengthPresets.find((l) => l.id === selectedLengthId)
+            : undefined;
         const subChip = contextProfile.subtypeChips.find(
           (c) => c.id === selectedSubtypeId
         );
@@ -119,8 +144,16 @@ export default function CaliperTerminal({
         if (query.trim()) sp.set("q", query.trim());
         if (selectedCategory !== "all") sp.set("category", selectedCategory);
         if (selectedDiameter !== "all") sp.set("diameter", selectedDiameter);
-        if (lenRange?.min !== undefined) sp.set("lenMin", String(lenRange.min));
-        if (lenRange?.max !== undefined) sp.set("lenMax", String(lenRange.max));
+        if (exactLengthInput.trim() && contextProfile.showLength) {
+          sp.set("lenExact", exactLengthInput.trim());
+        } else {
+          if (lenRange?.min !== undefined) sp.set("lenMin", String(lenRange.min));
+          if (lenRange?.max !== undefined) sp.set("lenMax", String(lenRange.max));
+        }
+        if (customStandard.trim()) sp.set("std", customStandard.trim());
+        if (selectedStrengthClass !== "all") {
+          sp.set("strength", selectedStrengthClass);
+        }
         if (subChip) sp.set("subtype", subChip.tokens.join(","));
         if (finChip) sp.set("finish", finChip.tokens.join(","));
         if (highStrengthOnly) sp.set("hs", "1");
@@ -131,6 +164,7 @@ export default function CaliperTerminal({
         if (!res.ok) return;
         const data = (await res.json()) as {
           products?: PublicProductDTO[];
+          availableDiameters?: string[];
           stats?: CatalogStatsDTO;
         };
         if (data.products) {
@@ -138,6 +172,13 @@ export default function CaliperTerminal({
           if (data.products[0]) {
             setActiveAnalogTarget(data.products[0]);
           }
+        }
+        if (Array.isArray(data.availableDiameters)) {
+          setDynamicDiameters(
+            data.availableDiameters.length > 0
+              ? ["all", ...data.availableDiameters]
+              : contextProfile.diameters
+          );
         }
         if (data.stats) setStats(data.stats);
       } catch {
@@ -156,6 +197,9 @@ export default function CaliperTerminal({
     selectedCategory,
     selectedDiameter,
     selectedLengthId,
+    exactLengthInput,
+    customStandard,
+    selectedStrengthClass,
     selectedSubtypeId,
     selectedFinishId,
     highStrengthOnly,
@@ -399,7 +443,7 @@ export default function CaliperTerminal({
             </div>
 
             <div className="flex items-center gap-1 overflow-x-auto pb-1">
-              {contextProfile.diameters.map((d) => {
+              {displayedDiameters.map((d) => {
                 const active = selectedDiameter === d;
                 return (
                   <button
@@ -418,35 +462,79 @@ export default function CaliperTerminal({
               })}
             </div>
 
-            {/* Контекстные чипсы типа/конструкции (появляются только для активного вида крепежа) */}
-            {contextProfile.subtypeChips.length > 0 && (
+            {/* Тип / Стандарт: быстрые чипсы + ручной ввод стандарта */}
+            <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-mono text-slate-400 mr-1">
+                ТИП / СТАНДАРТ:
+              </span>
+              {contextProfile.subtypeChips.map((chip) => {
+                const active = selectedSubtypeId === chip.id;
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() =>
+                      setSelectedSubtypeId(active ? null : chip.id)
+                    }
+                    className={`px-2.5 py-1 rounded text-xs font-medium border transition-colors ${
+                      active
+                        ? "bg-[#1d4ed8] text-white border-blue-400"
+                        : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
+                    }`}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+              <input
+                type="text"
+                value={customStandard}
+                onChange={(e) => setCustomStandard(e.target.value)}
+                placeholder="Ввести свой: DIN 933, ГОСТ..."
+                className="px-2.5 py-1 rounded text-xs font-mono bg-[#0f172a] text-white placeholder-slate-500 border border-slate-700 focus:border-amber-500 focus:outline-none w-48"
+              />
+            </div>
+
+            {/* Класс прочности (для метрического крепежа) */}
+            {contextProfile.showStrengthClasses && (
               <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center gap-1.5">
                 <span className="text-[11px] font-mono text-slate-400 mr-1">
-                  ТИП / СТАНДАРТ:
+                  КЛАСС ПРОЧНОСТИ:
                 </span>
-                {contextProfile.subtypeChips.map((chip) => {
-                  const active = selectedSubtypeId === chip.id;
+                <button
+                  type="button"
+                  onClick={() => setSelectedStrengthClass("all")}
+                  className={`px-2 py-1 rounded font-mono text-xs border transition-colors ${
+                    selectedStrengthClass === "all"
+                      ? "bg-[#d97706] text-white border-amber-400 font-semibold"
+                      : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
+                  }`}
+                >
+                  Все
+                </button>
+                {STRENGTH_CLASS_OPTIONS.map((sc) => {
+                  const active = selectedStrengthClass === sc.value;
                   return (
                     <button
-                      key={chip.id}
+                      key={sc.value}
                       type="button"
                       onClick={() =>
-                        setSelectedSubtypeId(active ? null : chip.id)
+                        setSelectedStrengthClass(active ? "all" : sc.value)
                       }
-                      className={`px-2.5 py-1 rounded text-xs font-medium border transition-colors ${
+                      className={`px-2.5 py-1 rounded font-mono text-xs border transition-colors ${
                         active
-                          ? "bg-[#1d4ed8] text-white border-blue-400"
+                          ? "bg-[#d97706] text-white border-amber-400 font-bold"
                           : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
                       }`}
                     >
-                      {chip.label}
+                      {sc.label}
                     </button>
                   );
                 })}
               </div>
             )}
 
-            {/* Полоска покрытия / материала + Длина (если нужна) + Высокопрочка */}
+            {/* Полоска покрытия / материала + Длина (диапазон или точный ввод в мм) + Высокопрочка */}
             <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 {contextProfile.showLength && (
@@ -455,12 +543,16 @@ export default function CaliperTerminal({
                       ДЛИНА:
                     </span>
                     {contextProfile.lengthPresets.map((lr) => {
-                      const active = selectedLengthId === lr.id;
+                      const active =
+                        !exactLengthInput.trim() && selectedLengthId === lr.id;
                       return (
                         <button
                           key={lr.id}
                           type="button"
-                          onClick={() => setSelectedLengthId(lr.id)}
+                          onClick={() => {
+                            setExactLengthInput("");
+                            setSelectedLengthId(lr.id);
+                          }}
                           className={`px-2 py-1 rounded font-mono text-xs border transition-colors ${
                             active
                               ? "bg-blue-700 text-white border-blue-400"
@@ -471,6 +563,16 @@ export default function CaliperTerminal({
                         </button>
                       );
                     })}
+                    <input
+                      type="number"
+                      min={1}
+                      max={6000}
+                      step="0.5"
+                      value={exactLengthInput}
+                      onChange={(e) => setExactLengthInput(e.target.value)}
+                      placeholder="Точно, мм"
+                      className="px-2 py-1 rounded font-mono text-xs bg-[#0f172a] text-white placeholder-slate-500 border border-slate-700 focus:border-blue-400 focus:outline-none w-24"
+                    />
                     <span className="text-slate-700 mx-1">|</span>
                   </>
                 )}

@@ -208,8 +208,8 @@ function formatFinishCode(input: CanonizeInput): string {
   if (/медн/i.test(l) || mat.includes("медь")) return "Cu";
 
   if (/flzn|цинк-ламел/i.test(l)) return "flZnnc";
-  if (/горяч.*цинк|гор\.?\s*ц/i.test(l) || coat.includes("горяч")) return "Гор.Zn";
-  if (/желт.*цинк/i.test(l) || coat.includes("желт")) return "ZnЖ";
+  if (/горяч.*цинк|гор\.?\s*ц|\bhdg\b/i.test(l) || coat.includes("горяч")) return "HDG";
+  if (/желт.*цинк|\byzn\b|znж/i.test(l) || coat.includes("желт")) return "YZN";
   if (/фосфат/i.test(l) || coat.includes("фосфат")) return "Фосф";
   if (/оксид|черн/i.test(l) || coat.includes("оксид")) return "Окс";
   if (/цинк|\bzn\b|цб|бел\.?\s*цинк/i.test(l) || coat.includes("цинк")) return "Zn";

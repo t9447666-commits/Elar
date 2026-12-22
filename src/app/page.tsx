@@ -1,23 +1,27 @@
 import { Suspense } from "react";
 import CaliperTerminal from "@/components/CaliperTerminal";
 import {
+  getAvailableDiameters,
   getCatalogStats,
   getPublicCategories,
   searchPublicProductsAdvanced,
 } from "@/lib/db/public-queries";
 
 async function CatalogContent() {
-  const [stats, categories, initialProducts] = await Promise.all([
-    Promise.resolve(getCatalogStats()),
-    Promise.resolve(getPublicCategories()),
-    Promise.resolve(searchPublicProductsAdvanced({ limit: 30 })),
-  ]);
+  const [stats, categories, initialProducts, initialDiameters] =
+    await Promise.all([
+      Promise.resolve(getCatalogStats()),
+      Promise.resolve(getPublicCategories()),
+      Promise.resolve(searchPublicProductsAdvanced({ limit: 30 })),
+      Promise.resolve(getAvailableDiameters({})),
+    ]);
 
   return (
     <CaliperTerminal
       initialProducts={initialProducts}
       categories={categories}
       initialStats={stats}
+      initialDiameters={initialDiameters}
     />
   );
 }

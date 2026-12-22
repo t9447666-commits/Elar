@@ -209,22 +209,19 @@ export interface SearchProductsParams {
   diameter?: string;
   lengthMin?: number;
   lengthMax?: number;
+  exactLengthMm?: number;
   highStrengthOnly?: boolean;
+  strengthClass?: string;
+  standardQuery?: string;
   subtypeTokens?: string[];
   finishTokens?: string[];
   limit?: number;
 }
 
-/**
- * Продвинутый поиск витрины ELAR.GROUP:
- * поддерживает токены размеров (m12x50, 12x50), синонимы стандартов,
- * фильтр шкалы штангенциркуля и высокопрочного крепежа.
- */
-export function searchPublicProductsAdvanced(
-  params: SearchProductsParams
-): PublicProductDTO[] {
-  const db = getDb();
-  const safeLimit = Math.min(Math.max(params.limit ?? 40, 1), 120);
+function buildSearchWhereClause(
+  params: SearchProductsParams,
+  options?: { skipDiameter?: boolean }
+): { whereSql: string; args: unknown[] } {
   const where: string[] = [
     "p.is_active = 1",
     "p.is_frozen = 0",
@@ -237,24 +234,69 @@ export function searchPublicProductsAdvanced(
     args.push(params.categorySlug);
   }
 
-  if (params.diameter && params.diameter !== "all") {
-    const cleanDia = params.diameter.trim().replace(/^M/i, "");
+  if (!options?.skipDiameter && params.diameter && params.diameter !== "all") {
+    const cleanDia = params.diameter.trim().replace(/^[MМ]/i, "");
     where.push("(UPPER(p.diameter) = UPPER(?) OR UPPER(p.diameter) = UPPER(?))");
     args.push(`M${cleanDia}`, cleanDia);
   }
 
-  if (typeof params.lengthMin === "number" && Number.isFinite(params.lengthMin)) {
-    where.push("p.length_mm >= ?");
-    args.push(params.lengthMin);
-  }
-
-  if (typeof params.lengthMax === "number" && Number.isFinite(params.lengthMax)) {
-    where.push("p.length_mm <= ?");
-    args.push(params.lengthMax);
+  if (typeof params.exactLengthMm === "number" && Number.isFinite(params.exactLengthMm) && params.exactLengthMm > 0) {
+    where.push("ABS(p.length_mm - ?) < 0.05");
+    args.push(params.exactLengthMm);
+  } else {
+    if (typeof params.lengthMin === "number" && Number.isFinite(params.lengthMin)) {
+      where.push("p.length_mm >= ?");
+      args.push(params.lengthMin);
+    }
+    if (typeof params.lengthMax === "number" && Number.isFinite(params.lengthMax)) {
+      where.push("p.length_mm <= ?");
+      args.push(params.lengthMax);
+    }
   }
 
   if (params.highStrengthOnly) {
     where.push("p.is_high_strength = 1");
+  }
+
+  if (params.strengthClass && params.strengthClass !== "all") {
+    const normSc = params.strengthClass.trim().replace(",", ".");
+    // Для гаек (класс прочности 8/10/12) при выборе 8.8/10.9/12.9 также учитываем соответствующий класс гайки
+    const nutClassMap: Record<string, string> = {
+      "4.8": "4",
+      "5.8": "5",
+      "6.8": "6",
+      "8.8": "8",
+      "10.9": "10",
+      "12.9": "12",
+    };
+    const nutEquivalent = nutClassMap[normSc];
+    if (nutEquivalent) {
+      where.push(
+        "(REPLACE(COALESCE(p.strength_class, ''), ',', '.') = ? OR REPLACE(COALESCE(p.strength_class, ''), ',', '.') = ?)"
+      );
+      args.push(normSc, nutEquivalent);
+    } else {
+      where.push("REPLACE(COALESCE(p.strength_class, ''), ',', '.') = ?");
+      args.push(normSc);
+    }
+  }
+
+  if (params.standardQuery && params.standardQuery.trim().length > 0) {
+    const stdTokens = params.standardQuery
+      .trim()
+      .toLowerCase()
+      .replace(/^(din|iso|гост)(\d)/gi, "$1 $2")
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 5);
+
+    for (const tok of stdTokens) {
+      where.push(
+        "(p.search_text LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(COALESCE(s.code, '')) LIKE ?)"
+      );
+      const pat = `%${tok}%`;
+      args.push(pat, pat, pat);
+    }
   }
 
   if (params.subtypeTokens && params.subtypeTokens.length > 0) {
@@ -288,9 +330,62 @@ export function searchPublicProductsAdvanced(
     }
   }
 
+  return { whereSql: where.join(" AND "), args };
+}
+
+/**
+ * Возвращает отсортированный список фактически имеющихся в БД диаметров
+ * под текущие условия поиска/категории (без учета выбранного диаметра).
+ */
+export function getAvailableDiameters(params: SearchProductsParams): string[] {
+  const db = getDb();
+  const { whereSql, args } = buildSearchWhereClause(params, { skipDiameter: true });
+  const rows = db
+    .prepare(
+      `SELECT DISTINCT TRIM(p.diameter) AS dia
+       FROM products p
+       LEFT JOIN categories c ON c.id = p.category_id
+       LEFT JOIN standards s ON s.id = p.standard_id
+       WHERE ${whereSql} AND p.diameter IS NOT NULL AND TRIM(p.diameter) != ''`
+    )
+    .all(...args) as Array<{ dia: string }>;
+
+  const uniqueMap = new Map<string, string>();
+  for (const r of rows) {
+    const norm = r.dia.trim().replace(/^м/i, "M").replace(/^m/i, "M");
+    // Исключаем странные/мусорные значения, оставляем реальные размеры (M1..M100 или 1.6..50)
+    if (!/^M?\d+(?:[.,]\d+)?$/i.test(norm)) continue;
+    const key = norm.toUpperCase();
+    if (!uniqueMap.has(key)) {
+      uniqueMap.set(key, norm);
+    }
+  }
+
+  return Array.from(uniqueMap.values())
+    .sort((a, b) => {
+      const na = Number.parseFloat(a.replace(/^[MМ]/i, "").replace(",", "."));
+      const nb = Number.parseFloat(b.replace(/^[MМ]/i, "").replace(",", "."));
+      if (na !== nb) return na - nb;
+      return a.localeCompare(b);
+    })
+    .slice(0, 45);
+}
+
+/**
+ * Продвинутый поиск витрины ELAR.GROUP:
+ * поддерживает токены размеров (m12x50, 12x50), синонимы стандартов,
+ * фильтр шкалы штангенциркуля, классы прочности, точную длину и высокопрочный крепеж.
+ */
+export function searchPublicProductsAdvanced(
+  params: SearchProductsParams
+): PublicProductDTO[] {
+  const db = getDb();
+  const safeLimit = Math.min(Math.max(params.limit ?? 40, 1), 120);
+  const { whereSql, args } = buildSearchWhereClause(params);
+
   const sql = `
     ${BASE_SELECT}
-    WHERE ${where.join(" AND ")}
+    WHERE ${whereSql}
     ORDER BY p.benchmark_in_stock DESC, p.is_high_strength DESC, p.id ASC
     LIMIT ?
   `;

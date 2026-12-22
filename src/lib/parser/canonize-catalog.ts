@@ -131,6 +131,8 @@ export function runCatalogCanonization() {
         r.hardness ?? "",
         r.isHighStrength ? "высокопрочный" : "",
         r.coating ?? "",
+        /\bHDG\b/.test(res.canonicalName) ? "горячий цинк hdg" : "",
+        /\bYZN\b/.test(res.canonicalName) ? "желтый цинк yzn" : "",
         r.material ?? "",
       ]
         .join(" ")

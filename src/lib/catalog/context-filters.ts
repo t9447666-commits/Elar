@@ -17,10 +17,20 @@ export interface ContextFilterProfile {
   diameterUnitLabel: string;
   diameters: string[];
   showLength: boolean;
+  showStrengthClasses: boolean;
   lengthPresets: LengthPreset[];
   subtypeChips: FilterChip[];
   finishChips: FilterChip[];
 }
+
+export const STRENGTH_CLASS_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "4.8", label: "4,8" },
+  { value: "5.8", label: "5,8" },
+  { value: "6.8", label: "6,8" },
+  { value: "8.8", label: "8,8" },
+  { value: "10.9", label: "10,9" },
+  { value: "12.9", label: "12,9" },
+];
 
 const DEFAULT_LENGTH_PRESETS: LengthPreset[] = [
   { id: "all", label: "Любая" },
@@ -32,9 +42,10 @@ const DEFAULT_LENGTH_PRESETS: LengthPreset[] = [
 
 const COMMON_FINISH_CHIPS: FilterChip[] = [
   { id: "zn", label: "Цинк (Zn)", tokens: ["zn", "цинк"] },
-  { id: "hot_zn", label: "Гор. цинк", tokens: ["гор.zn", "горяч"] },
-  { id: "zn_y", label: "Желтый цинк", tokens: ["znж", "желт"] },
-  { id: "a2_a4", label: "Нерж. A2/A4", tokens: ["a2", "a4", "нерж"] },
+  { id: "hdg", label: "Гор. цинк (HDG)", tokens: ["hdg", "горяч"] },
+  { id: "yzn", label: "Желт. цинк (YZN)", tokens: ["yzn", "желт"] },
+  { id: "a2", label: "Нерж. А2", tokens: ["a2"] },
+  { id: "a4", label: "Нерж. А4", tokens: ["a4"] },
   { id: "st", label: "Черная (St/Окс)", tokens: ["st", "окс", "фосф"] },
   { id: "brass", label: "Латунь", tokens: ["латунь"] },
 ];
@@ -46,6 +57,7 @@ const PROFILES: Record<string, ContextFilterProfile> = {
     diameterUnitLabel: "ДИАМЕТР СТЕРЖНЯ (мм)",
     diameters: ["all", "2.5", "3", "3.5", "3.8", "4", "4.2", "4.8", "5", "5.5", "6.3"],
     showLength: true,
+    showStrengthClasses: false,
     lengthPresets: [
       { id: "all", label: "Любая" },
       { id: "short", label: "≤ 25 мм", min: 1, max: 25 },
@@ -64,9 +76,10 @@ const PROFILES: Record<string, ContextFilterProfile> = {
     finishChips: [
       { id: "zn", label: "Цинк (Zn)", tokens: ["zn", "цинк"] },
       { id: "fosf", label: "Фосфат (черн.)", tokens: ["фосф", "окс"] },
-      { id: "zn_y", label: "Желтый цинк", tokens: ["znж", "желт"] },
+      { id: "yzn", label: "Желт. цинк (YZN)", tokens: ["yzn", "желт"] },
       { id: "ral", label: "Кровельный RAL", tokens: ["ral"] },
-      { id: "a2_a4", label: "Нерж. A2/A4", tokens: ["a2", "a4", "нерж"] },
+      { id: "a2", label: "Нерж. А2", tokens: ["a2"] },
+      { id: "a4", label: "Нерж. А4", tokens: ["a4"] },
     ],
   },
   shajby: {
@@ -75,6 +88,7 @@ const PROFILES: Record<string, ContextFilterProfile> = {
     diameterUnitLabel: "ПОД РЕЗЬБУ / ВАЛ (мм)",
     diameters: ["all", "M3", "M4", "M5", "M6", "M8", "M10", "M12", "M14", "M16", "M20", "M24", "M30"],
     showLength: false,
+    showStrengthClasses: false,
     lengthPresets: [],
     subtypeChips: [
       { id: "flat", label: "Плоская (DIN 125)", tokens: ["плоская", "125", "11371"] },
@@ -91,6 +105,7 @@ const PROFILES: Record<string, ContextFilterProfile> = {
     diameterUnitLabel: "РЕЗЬБА ГАЙКИ (мм)",
     diameters: ["all", "M3", "M4", "M5", "M6", "M8", "M10", "M12", "M14", "M16", "M20", "M24", "M30", "M36"],
     showLength: false,
+    showStrengthClasses: true,
     lengthPresets: [],
     subtypeChips: [
       { id: "hex", label: "Шестигранная (DIN 934)", tokens: ["934", "5915", "5927", "4032"] },
@@ -108,6 +123,7 @@ const PROFILES: Record<string, ContextFilterProfile> = {
     diameterUnitLabel: "ДИАМЕТР РЕЗЬБЫ (мм)",
     diameters: ["all", "M5", "M6", "M8", "M10", "M12", "M14", "M16", "M20", "M24", "M30", "M36", "M42", "M48"],
     showLength: true,
+    showStrengthClasses: true,
     lengthPresets: DEFAULT_LENGTH_PRESETS,
     subtypeChips: [
       { id: "din933", label: "Полная резьба (DIN 933)", tokens: ["933", "4017"] },
@@ -125,6 +141,7 @@ const PROFILES: Record<string, ContextFilterProfile> = {
     diameterUnitLabel: "ДИАМЕТР РЕЗЬБЫ (мм)",
     diameters: ["all", "M2", "M3", "M4", "M5", "M6", "M8", "M10", "M12", "M16", "M20"],
     showLength: true,
+    showStrengthClasses: true,
     lengthPresets: DEFAULT_LENGTH_PRESETS,
     subtypeChips: [
       { id: "din912", label: "Внутр. шестигранник (DIN 912)", tokens: ["912", "11738", "4762"] },
@@ -140,6 +157,7 @@ const PROFILES: Record<string, ContextFilterProfile> = {
     diameterUnitLabel: "ДИАМЕТР ШПИЛЬКИ (мм)",
     diameters: ["all", "M6", "M8", "M10", "M12", "M14", "M16", "M20", "M24", "M30", "M36"],
     showLength: true,
+    showStrengthClasses: true,
     lengthPresets: [
       { id: "all", label: "Любая" },
       { id: "l1000", label: "1000 мм (1 м)", min: 1000, max: 1000 },
@@ -160,6 +178,7 @@ const PROFILES: Record<string, ContextFilterProfile> = {
     diameterUnitLabel: "ДИАМЕТР БУРА / РЕЗЬБЫ (мм)",
     diameters: ["all", "6", "8", "10", "12", "14", "16", "20", "24"],
     showLength: true,
+    showStrengthClasses: false,
     lengthPresets: DEFAULT_LENGTH_PRESETS,
     subtypeChips: [
       { id: "wedge", label: "Анкер клиновой", tokens: ["клиновой"] },
@@ -170,7 +189,8 @@ const PROFILES: Record<string, ContextFilterProfile> = {
     ],
     finishChips: [
       { id: "zn", label: "Цинк (Zn)", tokens: ["zn", "цинк"] },
-      { id: "a2_a4", label: "Нерж. A2/A4", tokens: ["a2", "a4", "нерж"] },
+      { id: "a2", label: "Нерж. А2", tokens: ["a2"] },
+      { id: "a4", label: "Нерж. А4", tokens: ["a4"] },
       { id: "brass", label: "Латунь", tokens: ["латунь"] },
     ],
   },
@@ -180,6 +200,7 @@ const PROFILES: Record<string, ContextFilterProfile> = {
     diameterUnitLabel: "ДИАМЕТР ЗАКЛЕПКИ (мм)",
     diameters: ["all", "2.4", "3", "3.2", "4", "4.8", "5", "6", "6.4", "8", "10"],
     showLength: true,
+    showStrengthClasses: false,
     lengthPresets: [
       { id: "all", label: "Любая" },
       { id: "short", label: "≤ 12 мм", min: 1, max: 12 },
@@ -193,7 +214,8 @@ const PROFILES: Record<string, ContextFilterProfile> = {
     ],
     finishChips: [
       { id: "al", label: "Алюминий (Al/St)", tokens: ["al/st", "алюмин"] },
-      { id: "a2_a4", label: "Нерж. A2/A4", tokens: ["a2", "a4", "нерж"] },
+      { id: "a2", label: "Нерж. А2", tokens: ["a2"] },
+      { id: "a4", label: "Нерж. А4", tokens: ["a4"] },
       { id: "zn", label: "Сталь / Цинк", tokens: ["zn", "st"] },
     ],
   },
@@ -205,6 +227,7 @@ const PROFILES: Record<string, ContextFilterProfile> = {
       "all", "M3", "M4", "M5", "M6", "M8", "M10", "M12", "M14", "M16", "M20", "M24", "M30", "M36", "M42", "M48",
     ],
     showLength: true,
+    showStrengthClasses: true,
     lengthPresets: DEFAULT_LENGTH_PRESETS,
     subtypeChips: [],
     finishChips: COMMON_FINISH_CHIPS,
