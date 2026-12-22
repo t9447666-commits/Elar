@@ -1,0 +1,320 @@
+/**
+ * Канонизатор и шлюз-фильтр фирменной номенклатуры ЭЛАР (ELAR.GROUP).
+ *
+ * Приводит названия крепежа к принятому историческому формату ЭЛАР:
+ *   [Тип / Подтип] + [Стандарт DIN / ГОСТ / ISO] + [Размер слитно: М12х50] + [Прочность: 8,8] + [Покрытие: Zn / St / A2-70 / A4-80]
+ *
+ * Любая строка со стоп-словами чужих проектов или без распознаваемого формата крепежа
+ * отклоняется шлюзом и не попадает на публичную витрину.
+ */
+
+export interface CanonizeInput {
+  rawName: string;
+  standardCode?: string | null;
+  diameter?: string | null;
+  lengthMm?: number | null;
+  strengthClass?: string | null;
+  hardness?: string | null;
+  coating?: string | null;
+  material?: string | null;
+  categorySlug?: string | null;
+}
+
+export interface CanonizeResult {
+  ok: boolean;
+  canonicalName: string;
+  rejectReason?: string;
+}
+
+const FORBIDDEN_BRANDS_RX =
+  /screpa|скрепа|sr\.company|система\s+ресурсов|nomura|лазерная\s+резка|нестинг|1с-битрикс|aspro_max|smetiz|стройметиз|пена\s+монтажная/i;
+
+function formatNumRu(n: number | string): string {
+  return String(n).replace(".", ",");
+}
+
+function detectElarBaseType(rawName: string, categorySlug?: string | null): {
+  typeLabel: string;
+  isThreadMetric: boolean;
+} | null {
+  const l = rawName.toLowerCase();
+
+  // Специфичные подтипы (приоритет выше общих)
+  if (/рым[-\s]*болт/i.test(l)) return { typeLabel: "Рым-болт", isThreadMetric: true };
+  if (/рым[-\s]*гайк/i.test(l)) return { typeLabel: "Рым-гайка", isThreadMetric: true };
+  if (/болт\s+мебельн/i.test(l) || /din\s*603|гост\s*7802/i.test(l)) {
+    return { typeLabel: "Болт мебельный", isThreadMetric: true };
+  }
+  if (/болт\s+откидн/i.test(l) || /din\s*444/i.test(l)) {
+    return { typeLabel: "Болт откидной", isThreadMetric: true };
+  }
+  if (/болт\s+фланц/i.test(l) || /din\s*6921/i.test(l)) {
+    return { typeLabel: "Болт с фланцем", isThreadMetric: true };
+  }
+  if (/болт.*высокопроч|52644|din\s*6914/i.test(l)) {
+    return { typeLabel: "Болт высокопрочный", isThreadMetric: true };
+  }
+  if (/(?:^|\s)болт/i.test(l) || categorySlug === "bolty") {
+    return { typeLabel: "Болт", isThreadMetric: true };
+  }
+
+  if (/гайка[-\s]*заклеп/i.test(l)) return { typeLabel: "Гайка-заклепка", isThreadMetric: true };
+  if (/гайк.*корончат/i.test(l) || /din\s*935/i.test(l)) {
+    return { typeLabel: "Гайка корончатая", isThreadMetric: true };
+  }
+  if (/гайк.*самостоп|гайк.*самоконтр/i.test(l) || /din\s*985|din\s*982/i.test(l)) {
+    return { typeLabel: "Гайка самоконтрящаяся", isThreadMetric: true };
+  }
+  if (/гайк.*низк/i.test(l) || /din\s*439/i.test(l)) {
+    return { typeLabel: "Гайка низкая", isThreadMetric: true };
+  }
+  if (/гайк.*соедин|муфта\s+соедин/i.test(l) || /din\s*6334/i.test(l)) {
+    return { typeLabel: "Гайка соединительная", isThreadMetric: true };
+  }
+  if (/гайк.*колпач/i.test(l) || /din\s*1587/i.test(l)) {
+    return { typeLabel: "Гайка колпачковая", isThreadMetric: true };
+  }
+  if (/гайк.*фланц|фланец\s+с\s+насеч/i.test(l) || /din\s*6923/i.test(l)) {
+    return { typeLabel: "Гайка с фланцем", isThreadMetric: true };
+  }
+  if (/гайк.*бараш/i.test(l) || /din\s*315/i.test(l)) {
+    return { typeLabel: "Гайка-барашек", isThreadMetric: true };
+  }
+  if (/(?:^|\s)гайк/i.test(l) || categorySlug === "gajki") {
+    return { typeLabel: "Гайка", isThreadMetric: true };
+  }
+
+  if (/шайб.*пружин|гровер/i.test(l) || /din\s*127|гост\s*6402/i.test(l)) {
+    return { typeLabel: "Шайба пружинная", isThreadMetric: true };
+  }
+  if (/шайб.*увелич|кузовн/i.test(l) || /din\s*9021|гост\s*6958/i.test(l)) {
+    return { typeLabel: "Шайба увеличенная", isThreadMetric: true };
+  }
+  if (/шайб.*усилен/i.test(l) || /din\s*7349/i.test(l)) {
+    return { typeLabel: "Шайба усиленная", isThreadMetric: true };
+  }
+  if (/шайб.*стопор/i.test(l)) return { typeLabel: "Шайба стопорная", isThreadMetric: true };
+  if (/шайб.*контакт/i.test(l) || /din\s*6795/i.test(l)) {
+    return { typeLabel: "Шайба контактная", isThreadMetric: true };
+  }
+  if (/кольц.*стопор/i.test(l) || /din\s*471|din\s*472|гост\s*13942|гост\s*13943/i.test(l)) {
+    return { typeLabel: "Кольцо стопорное", isThreadMetric: false };
+  }
+  if (/(?:^|\s)шайб/i.test(l) || categorySlug === "shajbyi") {
+    return { typeLabel: "Шайба плоская", isThreadMetric: true };
+  }
+
+  if (/винт\s+установ/i.test(l) || /din\s*913|din\s*914|din\s*916|din\s*553/i.test(l)) {
+    return { typeLabel: "Винт установочный", isThreadMetric: true };
+  }
+  if (/(?:^|\s)винт/i.test(l) || categorySlug === "vinty") {
+    return { typeLabel: "Винт", isThreadMetric: true };
+  }
+
+  if (/сантехшпильк|винт-шуруп/i.test(l) || categorySlug === "santekhshpilka") {
+    return { typeLabel: "Сантехшпилька", isThreadMetric: true };
+  }
+  if (/(?:^|\s)(?:шпильк|штанг)/i.test(l) || categorySlug === "shpilki-shtangi") {
+    return { typeLabel: "Шпилька", isThreadMetric: true };
+  }
+
+  if (/саморез/i.test(l)) return { typeLabel: "Саморез", isThreadMetric: false };
+  if (/шуруп/i.test(l) || categorySlug === "shurupy-samorezy") {
+    return { typeLabel: "Шуруп", isThreadMetric: false };
+  }
+
+  if (/анкер\s+забивн/i.test(l)) return { typeLabel: "Анкер забивной", isThreadMetric: true };
+  if (/анкер\s+клинов/i.test(l)) return { typeLabel: "Анкер клиновой", isThreadMetric: true };
+  if (/анкер/i.test(l) || categorySlug === "ankery") {
+    return { typeLabel: "Анкер", isThreadMetric: true };
+  }
+
+  if (/дюбел.*гвозд/i.test(l)) return { typeLabel: "Дюбель-гвоздь", isThreadMetric: false };
+  if (/дюбел.*рамн/i.test(l)) return { typeLabel: "Дюбель рамный", isThreadMetric: false };
+  if (/дюбел/i.test(l) || categorySlug === "dyubelnaya-tekhnika") {
+    return { typeLabel: "Дюбель", isThreadMetric: false };
+  }
+
+  if (/закл[её]пк.*вытяж/i.test(l)) return { typeLabel: "Заклепка вытяжная", isThreadMetric: false };
+  if (/закл[её]пк/i.test(l) || categorySlug === "zaklyopki") {
+    return { typeLabel: "Заклепка", isThreadMetric: false };
+  }
+
+  if (/шплинт/i.test(l) || categorySlug === "shplinty") {
+    return { typeLabel: "Шплинт", isThreadMetric: false };
+  }
+  if (/штифт/i.test(l) || categorySlug === "shtift") {
+    return { typeLabel: "Штифт", isThreadMetric: false };
+  }
+  if (/шпонк/i.test(l) || categorySlug === "shponki") {
+    return { typeLabel: "Шпонка", isThreadMetric: false };
+  }
+  if (/хомут/i.test(l) || categorySlug === "homuty") {
+    return { typeLabel: "Хомут", isThreadMetric: false };
+  }
+  if (/гвозд/i.test(l) || categorySlug === "gvozdi") {
+    return { typeLabel: "Гвоздь", isThreadMetric: false };
+  }
+  if (/уголок\s+крепеж|крепежн.*уголок/i.test(l)) {
+    return { typeLabel: "Уголок крепежный", isThreadMetric: false };
+  }
+  if (/пластин/i.test(l) && categorySlug === "perforirovannyj-krepyozh") {
+    return { typeLabel: "Пластина крепежная", isThreadMetric: false };
+  }
+  if (/опора\s+брус|держатель\s+балк/i.test(l)) {
+    return { typeLabel: "Опора бруса", isThreadMetric: false };
+  }
+  if (/трос/i.test(l) || categorySlug === "takelazh-tros") {
+    return { typeLabel: "Трос", isThreadMetric: false };
+  }
+  if (/цеп[ьи]/i.test(l) || categorySlug === "takelazh-cep") {
+    return { typeLabel: "Цепь", isThreadMetric: false };
+  }
+  if (/талреп/i.test(l) || categorySlug === "takelazh-talrep") {
+    return { typeLabel: "Талреп", isThreadMetric: false };
+  }
+  if (/карабин/i.test(l) || categorySlug === "takelazh-karabin") {
+    return { typeLabel: "Карабин", isThreadMetric: false };
+  }
+  if (/коуш/i.test(l) || categorySlug === "takelazh-koush") {
+    return { typeLabel: "Коуш", isThreadMetric: false };
+  }
+  if (/скоба\s+такелаж/i.test(l) || categorySlug === "takelazh-skoba-takelazhnaya") {
+    return { typeLabel: "Скоба такелажная", isThreadMetric: false };
+  }
+  if (/зажим/i.test(l) || categorySlug === "takelazh-zazhim") {
+    return { typeLabel: "Зажим", isThreadMetric: false };
+  }
+  if (/блок\s+такелаж/i.test(l) || categorySlug === "takelazh-blok") {
+    return { typeLabel: "Блок такелажный", isThreadMetric: false };
+  }
+
+  return null;
+}
+
+function formatFinishCode(input: CanonizeInput): string {
+  const l = input.rawName.toLowerCase();
+  const mat = (input.material ?? "").toLowerCase();
+  const coat = (input.coating ?? "").toLowerCase();
+
+  if (/a4-80|а4-80/i.test(l)) return "A4-80";
+  if (/a4-70|а4-70/i.test(l)) return "A4-70";
+  if (/\ba4\b|\bа4\b|нерж.*а4/i.test(l)) return "A4";
+  if (/a2-80|а2-80/i.test(l)) return "A2-80";
+  if (/a2-70|а2-70/i.test(l)) return "A2-70";
+  if (/\ba2\b|\bа2\b|нерж/i.test(l) || mat.includes("нерж")) return "A2";
+  if (/латун/i.test(l) || mat.includes("латун")) return "Латунь";
+  if (/алюмин/i.test(l) || mat.includes("алюмин")) return "Al/St";
+  if (/медн/i.test(l) || mat.includes("медь")) return "Cu";
+
+  if (/flzn|цинк-ламел/i.test(l)) return "flZnnc";
+  if (/горяч.*цинк|гор\.?\s*ц/i.test(l) || coat.includes("горяч")) return "Гор.Zn";
+  if (/желт.*цинк/i.test(l) || coat.includes("желт")) return "ZnЖ";
+  if (/фосфат/i.test(l) || coat.includes("фосфат")) return "Фосф";
+  if (/оксид|черн/i.test(l) || coat.includes("оксид")) return "Окс";
+  if (/цинк|\bzn\b|цб|бел\.?\s*цинк/i.test(l) || coat.includes("цинк")) return "Zn";
+  if (/ral\s*\d{4}/i.test(l)) {
+    const ral = /ral\s*(\d{4})/i.exec(l);
+    return ral ? `RAL ${ral[1]}` : "Zn";
+  }
+  return "St";
+}
+
+function cleanStandardLabel(std?: string | null): string | null {
+  if (!std) return null;
+  const trimmed = std.trim();
+  if (!/(?:DIN|ГОСТ|ISO|EN|ART|АРТ)/i.test(trimmed)) return null;
+  return trimmed
+    .replace(/\s+/g, " ")
+    .replace(/^(DIN|ISO)(\d)/i, "$1 $2");
+}
+
+/**
+ * Приводит любую номенклатурную строку к фирменному стандарту ЭЛАР.
+ * Если строка содержит запрещенные бренды или не является крепежом/метизами — отклоняет.
+ */
+export function canonizeToElarStandard(input: CanonizeInput): CanonizeResult {
+  const raw = input.rawName.replace(/\u00A0/g, " ").trim();
+  if (raw.length < 4) {
+    return { ok: false, canonicalName: "", rejectReason: "Слишком короткое название" };
+  }
+
+  if (FORBIDDEN_BRANDS_RX.test(raw)) {
+    return {
+      ok: false,
+      canonicalName: "",
+      rejectReason: "Обнаружено запрещенное слово из .project-identity",
+    };
+  }
+
+  const detected = detectElarBaseType(raw, input.categorySlug);
+  if (!detected) {
+    return {
+      ok: false,
+      canonicalName: "",
+      rejectReason: "Не распознан профиль крепежа/метиза стандарта ЭЛАР",
+    };
+  }
+
+  const std = cleanStandardLabel(input.standardCode);
+
+  // Формируем размер слитно в русском формате ЭЛАР: М12х50 или 4,2х50
+  let sizePart: string | null = null;
+  if (input.diameter) {
+    const cleanDiaNum = input.diameter.replace(/^[МM]/i, "").trim();
+    const diaRu = formatNumRu(cleanDiaNum);
+    const prefix = detected.isThreadMetric ? "М" : "";
+    if (input.lengthMm && input.lengthMm > 0) {
+      sizePart = `${prefix}${diaRu}х${formatNumRu(input.lengthMm)}`;
+    } else {
+      sizePart = `${prefix}${diaRu}`;
+    }
+  }
+
+  // Дополнительный признак для саморезов (сверло / острый / прессшайба / потай)
+  const extraModifiers: string[] = [];
+  if (detected.typeLabel === "Саморез" || detected.typeLabel === "Шуруп") {
+    if (/прессшайб/i.test(raw)) extraModifiers.push("прессшайба");
+    else if (/потай/i.test(raw)) extraModifiers.push("потай");
+    if (/сверл|бур/i.test(raw)) extraModifiers.push("сверло");
+    else if (/остр/i.test(raw)) extraModifiers.push("острый");
+  }
+
+  // Прочность и твердость (в ЭЛАР пишется через запятую: 8,8 / 10,9 / 200HV)
+  let strengthPart: string | null = null;
+  if (
+    input.strengthClass &&
+    /^\d{1,2}(?:[.,]\d)?$/.test(input.strengthClass.trim())
+  ) {
+    strengthPart = formatNumRu(input.strengthClass.trim());
+  }
+
+  const hardnessPart = input.hardness ? input.hardness.replace(/\s+/g, "") : null;
+  const finishPart = formatFinishCode(input);
+
+  // Собираем фирменное название: [Тип] [Стандарт] [Размер] [Модификаторы] [Прочность] [Твердость] [Покрытие/Сталь]
+  const parts: string[] = [detected.typeLabel];
+  if (std) parts.push(std);
+  if (sizePart) parts.push(sizePart);
+  if (extraModifiers.length > 0) parts.push(extraModifiers.join(" "));
+  if (strengthPart && !finishPart.startsWith("A2") && !finishPart.startsWith("A4")) {
+    parts.push(strengthPart);
+  }
+  if (hardnessPart) parts.push(hardnessPart);
+  parts.push(finishPart);
+
+  const canonicalName = parts.join(" ").replace(/\s+/g, " ").trim();
+
+  if (FORBIDDEN_BRANDS_RX.test(canonicalName)) {
+    return {
+      ok: false,
+      canonicalName: "",
+      rejectReason: "Итоговое название нарушает .project-identity",
+    };
+  }
+
+  return {
+    ok: true,
+    canonicalName,
+  };
+}

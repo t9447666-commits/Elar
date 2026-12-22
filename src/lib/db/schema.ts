@@ -93,6 +93,7 @@ CREATE TABLE IF NOT EXISTS competitors (
   city TEXT NOT NULL DEFAULT '',
   role TEXT NOT NULL CHECK (role IN ('PRIMARY_BENCHMARK', 'PRIORITY_SUPPLIER', 'MARKET_MONITOR')),
   priority INTEGER NOT NULL DEFAULT 2,
+  category_scope TEXT NOT NULL DEFAULT 'ALL',
   is_active INTEGER NOT NULL DEFAULT 1
 );
 
@@ -200,6 +201,27 @@ CREATE TABLE IF NOT EXISTS parser_checkpoints (
   last_error TEXT,
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS supplier_sku_map (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  supplier_code TEXT NOT NULL,
+  supplier_sku TEXT NOT NULL,
+  supplier_raw_name TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(supplier_code, supplier_sku)
+);
+
+CREATE INDEX IF NOT EXISTS idx_supplier_sku_product ON supplier_sku_map(product_id);
+
+CREATE TABLE IF NOT EXISTS manager_feedback (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  author_role TEXT NOT NULL DEFAULT 'MANAGER',
+  area TEXT NOT NULL DEFAULT 'Общее',
+  comment TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'NEW' CHECK (status IN ('NEW', 'IN_PROGRESS', 'DONE')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `;
 
 interface CompetitorSeed {
@@ -209,6 +231,19 @@ interface CompetitorSeed {
   region?: string;
   role: string;
   priority: number;
+  categoryScope?: string;
+}
+
+function ensureCompetitorColumns(db: Database.Database): void {
+  const cols = db
+    .prepare("PRAGMA table_info(competitors)")
+    .all() as Array<{ name: string }>;
+  const existing = new Set(cols.map((c) => c.name));
+  if (!existing.has("category_scope")) {
+    db.exec(
+      "ALTER TABLE competitors ADD COLUMN category_scope TEXT NOT NULL DEFAULT 'ALL'"
+    );
+  }
 }
 
 /**
@@ -248,6 +283,7 @@ export function initializeSchema(db: Database.Database): {
 } {
   db.exec(SCHEMA_SQL);
   ensureProductColumns(db);
+  ensureCompetitorColumns(db);
   db.exec(
     "CREATE INDEX IF NOT EXISTS idx_products_diameter_len ON products(diameter, length_mm, is_high_strength);"
   );
@@ -284,18 +320,22 @@ export function initializeSchema(db: Database.Database): {
     const list = Array.isArray(parsed) ? parsed : (parsed.competitors ?? []);
 
     const upsertComp = db.prepare(`
-      INSERT INTO competitors (code, name, domain, city, role, priority, is_active)
-      VALUES (@code, @name, @domain, @city, @role, @priority, 1)
+      INSERT INTO competitors (code, name, domain, city, role, priority, category_scope, is_active)
+      VALUES (@code, @name, @domain, @city, @role, @priority, @categoryScope, 1)
       ON CONFLICT(code) DO UPDATE SET
         name = excluded.name,
         domain = excluded.domain,
         city = excluded.city,
         role = excluded.role,
-        priority = excluded.priority
+        priority = excluded.priority,
+        category_scope = excluded.category_scope,
+        is_active = 1
     `);
 
     const txComp = db.transaction(() => {
+      const activeCodes: string[] = [];
       for (const c of list) {
+        activeCodes.push(c.id);
         const mappedRole =
           c.role === "PRIMARY_BENCHMARK"
             ? "PRIMARY_BENCHMARK"
@@ -309,9 +349,30 @@ export function initializeSchema(db: Database.Database): {
           domain,
           city: c.region ?? "",
           role: mappedRole,
-          priority: c.priority ?? 2,
+          priority: c.priority ?? 1,
+          categoryScope: c.categoryScope ?? "ALL",
         });
       }
+
+      if (activeCodes.length > 0) {
+        const placeholders = activeCodes.map(() => "?").join(",");
+        db.prepare(
+          `DELETE FROM competitors WHERE code NOT IN (${placeholders})`
+        ).run(...activeCodes);
+      }
+
+      // У Проминвеста оставляем офферы строго только по шпилькам
+      db.exec(`
+        DELETE FROM competitor_offers
+        WHERE competitor_id IN (
+          SELECT id FROM competitors WHERE category_scope = 'SHPILKI_ONLY'
+        )
+        AND product_id NOT IN (
+          SELECT p.id FROM products p
+          LEFT JOIN categories cat ON cat.id = p.category_id
+          WHERE cat.slug = 'shpilki' OR p.name LIKE 'Шпилька%'
+        )
+      `);
     });
     txComp();
   }

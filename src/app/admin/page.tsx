@@ -5,6 +5,7 @@ import {
   getAdminCompetitorsList,
   getAdminOrders,
   getManagerDiscounts,
+  getManagerFeedbackList,
   searchAdminWarehouseStock,
 } from "@/lib/db/admin-queries";
 
@@ -19,15 +20,17 @@ async function AdminContent() {
         initialOrders={[]}
         initialDiscounts={[]}
         initialWarehouse={[]}
+        initialFeedback={[]}
         competitors={competitors}
       />
     );
   }
 
-  const [orders, discounts, warehouse] = await Promise.all([
+  const [orders, discounts, warehouse, feedback] = await Promise.all([
     Promise.resolve(getAdminOrders(100)),
     Promise.resolve(getManagerDiscounts()),
     Promise.resolve(searchAdminWarehouseStock("", 60)),
+    Promise.resolve(getManagerFeedbackList(50)),
   ]);
 
   return (
@@ -36,6 +39,7 @@ async function AdminContent() {
       initialOrders={orders}
       initialDiscounts={discounts}
       initialWarehouse={warehouse}
+      initialFeedback={feedback}
       competitors={competitors}
     />
   );

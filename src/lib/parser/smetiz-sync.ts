@@ -1,5 +1,6 @@
 import { closeDb, getDb } from "../db";
 import { initializeSchema } from "../db/schema";
+import { canonizeToElarStandard } from "./elar-naming-canonizer";
 import {
   calculatePackAndUnitPrices,
   generateFixedBenchmarkDiscount,
@@ -201,9 +202,26 @@ export async function runSmetizSync(options?: {
     RETURNING id
   `);
 
+  const selectExistingByMap = db.prepare(`
+    SELECT p.id, p.sku, p.benchmark_price_rub, p.discount_percent
+    FROM supplier_sku_map m
+    JOIN products p ON p.id = m.product_id
+    WHERE m.supplier_code = 'smetiz' AND m.supplier_sku = ?
+    LIMIT 1
+  `);
+
   const selectExistingProduct = db.prepare(`
-    SELECT id, benchmark_price_rub, discount_percent
+    SELECT id, sku, benchmark_price_rub, discount_percent
     FROM products WHERE sku = ?
+  `);
+
+  const upsertSupplierMap = db.prepare(`
+    INSERT INTO supplier_sku_map (product_id, supplier_code, supplier_sku, supplier_raw_name, updated_at)
+    VALUES (?, 'smetiz', ?, ?, datetime('now'))
+    ON CONFLICT(supplier_code, supplier_sku) DO UPDATE SET
+      product_id = excluded.product_id,
+      supplier_raw_name = excluded.supplier_raw_name,
+      updated_at = datetime('now')
   `);
 
   const upsertProduct = db.prepare(`
@@ -347,12 +365,38 @@ export async function runSmetizSync(options?: {
           stdName,
           item.attributes ?? []
         );
+
+        // Обязательный шлюз-фильтр стандарта названий ЭЛАР:
+        // не пропускает чужие бренды и неформатные строки на витрину!
+        const canon = canonizeToElarStandard({
+          rawName: item.name,
+          standardCode: stdName,
+          diameter: parsed.diameter,
+          lengthMm: parsed.lengthMm,
+          strengthClass: parsed.strengthClass,
+          hardness: parsed.hardness,
+          coating: parsed.coating,
+          material: parsed.material,
+          categorySlug: firstCat?.url
+            ?.replace(/^tovary\//, "")
+            .replace(/\/$/, "")
+            .replace(/\//g, "-"),
+        });
+        if (!canon.ok) {
+          quarantinedTotal += 1;
+          continue;
+        }
+
         const rawPrice =
           item.priceRange?.minimumPrice?.finalPrice?.value ?? 0;
 
-        const existing = selectExistingProduct.get(item.sku) as
-          | { id: number; benchmark_price_rub: number; discount_percent: number }
-          | undefined;
+        const existing =
+          (selectExistingByMap.get(item.sku) as
+            | { id: number; sku: string; benchmark_price_rub: number; discount_percent: number }
+            | undefined) ??
+          (selectExistingProduct.get(item.sku) as
+            | { id: number; sku: string; benchmark_price_rub: number; discount_percent: number }
+            | undefined);
 
         const anomaly = isPriceAnomalous(
           existing?.benchmark_price_rub ?? null,
@@ -384,14 +428,15 @@ export async function runSmetizSync(options?: {
           weightPer1000Kg: item.weight ?? null,
         });
 
-        const baseSlug = slugify(`${item.name}-${item.sku}`);
+        const targetSku = existing?.sku ?? `EL-SM-${item.sku}`;
+        const baseSlug = slugify(`${canon.canonicalName}-${targetSku}`);
         upsertProduct.run({
-          sku: item.sku,
-          slug: baseSlug || `sku-${item.sku}`,
+          sku: targetSku,
+          slug: baseSlug || `sku-${targetSku.toLowerCase()}`,
           category_id: categoryId,
           standard_id: standardId,
-          name: item.name,
-          search_text: `${item.sku} ${parsed.searchText}`,
+          name: canon.canonicalName,
+          search_text: `${targetSku} ${canon.canonicalName.toLowerCase()} ${parsed.searchText}`,
           diameter: parsed.diameter,
           length_mm: parsed.lengthMm,
           strength_class: parsed.strengthClass,
@@ -413,6 +458,12 @@ export async function runSmetizSync(options?: {
           price_per_kg_rub: calc.pricePerKgRub,
           benchmark_url: item.url ? `https://smetiz.ru/${item.url.replace(/^\//, "")}` : null,
         });
+        const prodIdRow = db
+          .prepare("SELECT id FROM products WHERE sku = ? LIMIT 1")
+          .get(targetSku) as { id: number } | undefined;
+        if (prodIdRow) {
+          upsertSupplierMap.run(prodIdRow.id, item.sku, item.name);
+        }
         processedTotal += 1;
       }
     });

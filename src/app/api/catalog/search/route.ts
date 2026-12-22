@@ -27,6 +27,19 @@ export async function GET(request: NextRequest) {
     const lenMinRaw = searchParams.get("lenMin");
     const lenMaxRaw = searchParams.get("lenMax");
     const highStrengthOnly = searchParams.get("hs") === "1";
+    const subtypeRaw = searchParams.get("subtype") ?? "";
+    const finishRaw = searchParams.get("finish") ?? "";
+
+    const subtypeTokens = subtypeRaw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 8);
+    const finishTokens = finishRaw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 8);
 
     const lengthMin = lenMinRaw ? Number.parseFloat(lenMinRaw) : undefined;
     const lengthMax = lenMaxRaw ? Number.parseFloat(lenMaxRaw) : undefined;
@@ -38,6 +51,8 @@ export async function GET(request: NextRequest) {
       lengthMin: Number.isFinite(lengthMin) ? lengthMin : undefined,
       lengthMax: Number.isFinite(lengthMax) ? lengthMax : undefined,
       highStrengthOnly,
+      subtypeTokens,
+      finishTokens,
       limit: 50,
     });
 

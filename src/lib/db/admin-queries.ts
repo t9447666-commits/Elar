@@ -202,7 +202,7 @@ export function getAdminCompetitorsList() {
   const db = getDb();
   return db
     .prepare(
-      "SELECT code, name, domain, city, priority FROM competitors ORDER BY priority ASC, id ASC"
+      "SELECT code, name, domain, city, priority, category_scope AS categoryScope FROM competitors WHERE is_active = 1 ORDER BY priority ASC, id ASC"
     )
     .all() as Array<{
     code: string;
@@ -210,6 +210,7 @@ export function getAdminCompetitorsList() {
     domain: string;
     city: string;
     priority: number;
+    categoryScope?: string;
   }>;
 }
 
@@ -334,7 +335,7 @@ export function getAdminOrderProcurementRadar(
       co.fetched_at AS fetchedAt
      FROM competitor_offers co
      JOIN competitors c ON c.id = co.competitor_id
-     WHERE co.product_id = ? AND co.price_rub > 0
+     WHERE co.product_id = ? AND co.price_rub > 0 AND c.is_active = 1
      ORDER BY co.in_stock DESC, co.price_rub ASC
      LIMIT 12`
   );
@@ -433,4 +434,44 @@ export function getAdminOrderProcurementRadar(
     totalEstimatedProfitRub,
     totalMarginPct,
   };
+}
+
+export interface ManagerFeedbackRow {
+  id: number;
+  authorRole: string;
+  area: string;
+  comment: string;
+  status: string;
+  createdAt: string;
+}
+
+export function getManagerFeedbackList(limit = 50): ManagerFeedbackRow[] {
+  const db = getDb();
+  return db
+    .prepare(
+      `SELECT id, author_role AS authorRole, area, comment, status, created_at AS createdAt
+       FROM manager_feedback
+       ORDER BY id DESC
+       LIMIT ?`
+    )
+    .all(limit) as ManagerFeedbackRow[];
+}
+
+export function addManagerFeedback(
+  authorRole: string,
+  area: string,
+  comment: string
+): void {
+  const db = getDb();
+  db.prepare(
+    "INSERT INTO manager_feedback (author_role, area, comment) VALUES (?, ?, ?)"
+  ).run(authorRole, area, comment);
+}
+
+export function updateManagerFeedbackStatus(id: number, status: string): void {
+  const db = getDb();
+  db.prepare("UPDATE manager_feedback SET status = ? WHERE id = ?").run(
+    status,
+    id
+  );
 }

@@ -1,5 +1,5 @@
 import { getDb } from "@/lib/db";
-import { getBlueprintPath } from "@/lib/media/blueprint-map";
+import { getYandexImagePath } from "@/lib/media/blueprint-map";
 
 function escapeXml(raw: string): string {
   return raw
@@ -106,9 +106,9 @@ export function buildYandexYmlFeed(limitOffers = 25000): string {
     if (finalPrice <= 0) continue;
 
     const catId = p.categoryId || categories[0]?.id || 1;
-    const blueprint = getBlueprintPath(p.categoryName || p.name);
+    const yandexImg = getYandexImagePath(p.categoryName || p.name);
     const offerUrl = `${siteUrl}/product/${encodeURIComponent(p.slug)}`;
-    const picUrl = `${siteUrl}${blueprint}`;
+    const picUrl = `${siteUrl}${yandexImg}`;
 
     chunks.push(`  <offer id="${escapeXml(p.sku)}" available="true">`);
     chunks.push(`    <url>${escapeXml(offerUrl)}</url>`);

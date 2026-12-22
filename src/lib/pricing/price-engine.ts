@@ -27,6 +27,27 @@ export interface SafetyAuditReport {
   emergencyStopActive: boolean;
 }
 
+export interface LowestMarketRecalcReport {
+  evaluatedProducts: number;
+  repricedProducts: number;
+  quarantinedOffers: number;
+  emergencyStopActive: boolean;
+  safety: SafetyAuditReport;
+}
+
+export function isShpilkaFastener(text: string): boolean {
+  const l = text.toLowerCase();
+  if (/(?:^|\s)(?:шпильк|штанг)/i.test(l)) return true;
+  if (
+    /(?:din\s*(?:975|976|938|939|835)|гост\s*(?:2203[2-9]|2204[0-3]|9066))/i.test(
+      l
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
 function extractStdTokens(text: string): string[] {
   const matches = Array.from(
     text.matchAll(/(?:DIN|ISO|ГОСТ(?:\s*Р)?)\s*(\d{2,6})/gi)
@@ -68,12 +89,18 @@ export function importCompetitorPriceRows(
 ): PriceImportReport {
   const db = getDb();
   const comp = db
-    .prepare("SELECT id, code FROM competitors WHERE code = ? LIMIT 1")
-    .get(competitorCode) as { id: number; code: string } | undefined;
+    .prepare(
+      "SELECT id, code, category_scope AS categoryScope FROM competitors WHERE code = ? AND is_active = 1 LIMIT 1"
+    )
+    .get(competitorCode) as
+    | { id: number; code: string; categoryScope: string }
+    | undefined;
 
   if (!comp) {
     throw new Error(`Конкурент с кодом "${competitorCode}" не найден в БД`);
   }
+
+  const shpilkiOnly = comp.categoryScope === "SHPILKI_ONLY";
 
   const products = db
     .prepare(
@@ -130,6 +157,11 @@ export function importCompetitorPriceRows(
         continue;
       }
 
+      if (shpilkiOnly && !isShpilkaFastener(row.rawName)) {
+        skippedRows += 1;
+        continue;
+      }
+
       const attrs = parseFastenerAttributes(row.rawName, null);
       if (!attrs.diameter) {
         skippedRows += 1;
@@ -156,11 +188,17 @@ export function importCompetitorPriceRows(
         continue;
       }
 
-      const wantsZinc = /цинк|оц|цб/i.test(row.rawName);
-      const wantsBlack = /черн|б\/п|без покр/i.test(row.rawName);
+      const wantsZinc = /цинк|оц|цб|\bzn\b/i.test(row.rawName);
+      const wantsBlack = /черн|б\/п|без покр|\bst\b/i.test(row.rawName);
+      const wantsA2 = /\ba2(?:-\d+)?\b|12х18н/i.test(row.rawName);
+      const wantsA4 = /\ba4(?:-\d+)?\b|10х17н/i.test(row.rawName);
 
       let matchedForThisRow = 0;
       for (const cand of candidates) {
+        if (shpilkiOnly && !isShpilkaFastener(cand.name)) {
+          continue;
+        }
+
         if (rowKind) {
           const candKind = detectBaseKind(cand.name);
           if (candKind && candKind !== rowKind) continue;
@@ -195,10 +233,17 @@ export function importCompetitorPriceRows(
           continue;
         }
 
+        const candA2 = /\ba2(?:-\d+)?\b/i.test(cand.name);
+        const candA4 = /\ba4(?:-\d+)?\b/i.test(cand.name);
+        if (wantsA2 !== candA2 || wantsA4 !== candA4) continue;
+
         const candZinc =
-          /цинк/i.test(cand.name) || /цинк/i.test(cand.coating ?? "");
-        if (wantsZinc && !candZinc) continue;
-        if (wantsBlack && candZinc) continue;
+          /цинк|\bzn\b/i.test(cand.name) ||
+          /цинк|\bzn\b/i.test(cand.coating ?? "");
+        if (!wantsA2 && !wantsA4) {
+          if (wantsZinc && !candZinc) continue;
+          if (wantsBlack && candZinc) continue;
+        }
 
         // Пересчитываем цену конкурента в стоимость эквивалентной упаковки нашего SKU
         let equivalentPackPrice = row.priceRub;
@@ -238,6 +283,10 @@ export function importCompetitorPriceRows(
   });
 
   tx();
+
+  if (matchedOffers > 0) {
+    recalculateLowestMarketPrices();
+  }
 
   return {
     competitorCode,
@@ -405,5 +454,254 @@ export function runSafetyKillswitchAudit(): SafetyAuditReport {
     alarms10Count,
     frozen20Count,
     emergencyStopActive,
+  };
+}
+
+/**
+ * Пересчет цен витрины ЭЛАР по правилу «Гарантированно ниже всех утвержденных конкурентов на 1–3%»
+ * (с учетом ограничения Проминвеста только на шпильки и карантина технических сбоев > 40% от медианы).
+ */
+export function recalculateLowestMarketPrices(): LowestMarketRecalcReport {
+  const db = getDb();
+
+  const getSetting = (key: string, fallback: string): string => {
+    const row = db
+      .prepare("SELECT value FROM system_settings WHERE key = ?")
+      .get(key) as { value: string } | undefined;
+    return row?.value ?? fallback;
+  };
+
+  const emergencyStopActive =
+    getSetting("EMERGENCY_STOP_ENABLED", "false") === "true";
+  if (emergencyStopActive) {
+    return {
+      evaluatedProducts: 0,
+      repricedProducts: 0,
+      quarantinedOffers: 0,
+      emergencyStopActive: true,
+      safety: runSafetyKillswitchAudit(),
+    };
+  }
+
+  const minDisc = Number.parseFloat(
+    getSetting("BENCHMARK_DISCOUNT_MIN_PERCENT", "1.0")
+  );
+  const maxDisc = Number.parseFloat(
+    getSetting("BENCHMARK_DISCOUNT_MAX_PERCENT", "3.0")
+  );
+  const anomalyDropPct = Number.parseFloat(
+    getSetting("ANOMALY_DROP_PERCENT", "40")
+  );
+  // По ОПМ (sklad.opm.ru) в кабинете показана дилерская цена Лерчика:
+  // для витрины ЭЛАР считаем от общего прайса (закупка * коэффициент, по умолчанию 1.25),
+  // а сама дилерская цена остается в Закупочном радаре и предохранителях 10%/20%.
+  const opmGeneralMultiplier = Number.parseFloat(
+    getSetting("OPM_GENERAL_PRICE_MULTIPLIER", "1.25")
+  );
+
+  const products = db
+    .prepare(
+      `SELECT
+        id, sku, name, pack_pieces, pack_weight_kg,
+        benchmark_price_rub, discount_percent,
+        price_per_pack_rub, is_frozen
+       FROM products
+       WHERE is_active = 1`
+    )
+    .all() as Array<{
+    id: number;
+    sku: string;
+    name: string;
+    pack_pieces: number;
+    pack_weight_kg: number;
+    benchmark_price_rub: number;
+    discount_percent: number;
+    price_per_pack_rub: number;
+    is_frozen: number;
+  }>;
+
+  const offersRows = db
+    .prepare(
+      `SELECT
+        co.product_id AS productId,
+        co.price_rub AS packPriceRub,
+        c.code AS competitorCode,
+        c.category_scope AS categoryScope
+       FROM competitor_offers co
+       JOIN competitors c ON c.id = co.competitor_id
+       WHERE c.is_active = 1 AND co.in_stock = 1 AND co.price_rub > 0`
+    )
+    .all() as Array<{
+    productId: number;
+    packPriceRub: number;
+    competitorCode: string;
+    categoryScope: string;
+  }>;
+
+  const offersByProduct = new Map<number, typeof offersRows>();
+  for (const o of offersRows) {
+    const list = offersByProduct.get(o.productId) ?? [];
+    list.push(o);
+    offersByProduct.set(o.productId, list);
+  }
+
+  const updateStmt = db.prepare(`
+    UPDATE products
+    SET storefront_price_rub = @packPrice,
+        price_per_pack_rub = @packPrice,
+        price_per_piece_rub = @piecePrice,
+        price_per_kg_rub = @kgPrice,
+        updated_at = datetime('now')
+    WHERE id = @id
+  `);
+
+  const logQuarantineStmt = db.prepare(`
+    INSERT INTO price_engine_logs (event_type, product_id, message, details_json)
+    VALUES ('QUARANTINE_40', ?, ?, ?)
+  `);
+
+  let evaluatedProducts = 0;
+  let repricedProducts = 0;
+  let quarantinedOffers = 0;
+
+  const tx = db.transaction(() => {
+    for (const p of products) {
+      if (p.is_frozen === 1) continue;
+
+      const packPieces = Math.max(1, p.pack_pieces || 1);
+      const isShpilka = isShpilkaFastener(p.name);
+      const prodOffers = offersByProduct.get(p.id) ?? [];
+
+      const openMarketCandidates: Array<{
+        source: string;
+        packRub: number;
+        pieceRub: number;
+      }> = [];
+      let opmGeneralCandidate: {
+        source: string;
+        packRub: number;
+        pieceRub: number;
+      } | null = null;
+      let hasSmetizOffer = false;
+
+      for (const o of prodOffers) {
+        if (o.categoryScope === "SHPILKI_ONLY" && !isShpilka) {
+          continue;
+        }
+        if (o.competitorCode === "opm") {
+          if (o.packPriceRub > 0) {
+            const generalPack =
+              Math.round(o.packPriceRub * opmGeneralMultiplier * 100) / 100;
+            opmGeneralCandidate = {
+              source: "opm_general",
+              packRub: generalPack,
+              pieceRub: generalPack / packPieces,
+            };
+          }
+          continue;
+        }
+        if (o.competitorCode === "smetiz") {
+          hasSmetizOffer = true;
+        }
+        if (o.packPriceRub > 0) {
+          openMarketCandidates.push({
+            source: o.competitorCode,
+            packRub: o.packPriceRub,
+            pieceRub: o.packPriceRub / packPieces,
+          });
+        }
+      }
+
+      if (!hasSmetizOffer && p.benchmark_price_rub > 0) {
+        openMarketCandidates.push({
+          source: "smetiz",
+          packRub: p.benchmark_price_rub,
+          pieceRub: p.benchmark_price_rub / packPieces,
+        });
+      }
+
+      const candidates =
+        openMarketCandidates.length > 0
+          ? openMarketCandidates
+          : opmGeneralCandidate
+            ? [opmGeneralCandidate]
+            : [];
+
+      if (candidates.length === 0) continue;
+      evaluatedProducts += 1;
+
+      candidates.sort((a, b) => a.pieceRub - b.pieceRub);
+
+      let validCandidates = candidates;
+      if (candidates.length >= 2) {
+        const mid = Math.floor(candidates.length / 2);
+        const medianPiece =
+          candidates.length % 2 === 1
+            ? candidates[mid].pieceRub
+            : (candidates[mid - 1].pieceRub + candidates[mid].pieceRub) / 2;
+        const minAllowedPiece = medianPiece * (1 - anomalyDropPct / 100);
+
+        const passed: typeof candidates = [];
+        for (const c of candidates) {
+          if (c.pieceRub < minAllowedPiece) {
+            quarantinedOffers += 1;
+            logQuarantineStmt.run(
+              p.id,
+              `#${p.sku}: карантин аномальной цены ${c.source} (${c.packRub.toFixed(2)} ₽/уп ниже медианы более чем на ${anomalyDropPct}%)`,
+              JSON.stringify({
+                sku: p.sku,
+                source: c.source,
+                offerPackRub: c.packRub,
+                medianPieceRub: Math.round(medianPiece * 10000) / 10000,
+              })
+            );
+          } else {
+            passed.push(c);
+          }
+        }
+        if (passed.length > 0) {
+          validCandidates = passed;
+        }
+      }
+
+      const lowestMarket = validCandidates[0];
+      const disc = Math.min(
+        maxDisc,
+        Math.max(minDisc, p.discount_percent || 2.0)
+      );
+
+      const newPackPrice = Math.max(
+        0.01,
+        Math.round(lowestMarket.packRub * (1 - disc / 100) * 100) / 100
+      );
+      const newPiecePrice =
+        Math.round((newPackPrice / packPieces) * 10000) / 10000;
+      const newKgPrice =
+        p.pack_weight_kg > 0
+          ? Math.round((newPackPrice / p.pack_weight_kg) * 100) / 100
+          : 0;
+
+      if (Math.abs(newPackPrice - p.price_per_pack_rub) >= 0.01) {
+        updateStmt.run({
+          id: p.id,
+          packPrice: newPackPrice,
+          piecePrice: newPiecePrice,
+          kgPrice: newKgPrice,
+        });
+        repricedProducts += 1;
+      }
+    }
+  });
+
+  tx();
+
+  const safety = runSafetyKillswitchAudit();
+
+  return {
+    evaluatedProducts,
+    repricedProducts,
+    quarantinedOffers,
+    emergencyStopActive: false,
+    safety,
   };
 }

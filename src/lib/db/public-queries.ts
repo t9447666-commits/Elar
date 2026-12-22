@@ -210,6 +210,8 @@ export interface SearchProductsParams {
   lengthMin?: number;
   lengthMax?: number;
   highStrengthOnly?: boolean;
+  subtypeTokens?: string[];
+  finishTokens?: string[];
   limit?: number;
 }
 
@@ -253,6 +255,28 @@ export function searchPublicProductsAdvanced(
 
   if (params.highStrengthOnly) {
     where.push("p.is_high_strength = 1");
+  }
+
+  if (params.subtypeTokens && params.subtypeTokens.length > 0) {
+    const orParts = params.subtypeTokens.map(
+      () => "(p.search_text LIKE ? OR LOWER(p.name) LIKE ?)"
+    );
+    where.push(`(${orParts.join(" OR ")})`);
+    for (const tok of params.subtypeTokens) {
+      const pat = `%${tok.toLowerCase()}%`;
+      args.push(pat, pat);
+    }
+  }
+
+  if (params.finishTokens && params.finishTokens.length > 0) {
+    const orParts = params.finishTokens.map(
+      () => "(p.search_text LIKE ? OR LOWER(p.name) LIKE ?)"
+    );
+    where.push(`(${orParts.join(" OR ")})`);
+    for (const tok of params.finishTokens) {
+      const pat = `%${tok.toLowerCase()}%`;
+      args.push(pat, pat);
+    }
   }
 
   if (params.q && params.q.trim().length > 0) {

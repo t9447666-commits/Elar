@@ -7,6 +7,7 @@ import type {
   AdminDiscountRow,
   AdminOrderRow,
   AdminWarehouseRow,
+  ManagerFeedbackRow,
 } from "@/lib/db/admin-queries";
 
 interface AdminDashboardProps {
@@ -14,6 +15,7 @@ interface AdminDashboardProps {
   initialOrders: AdminOrderRow[];
   initialDiscounts: AdminDiscountRow[];
   initialWarehouse: AdminWarehouseRow[];
+  initialFeedback: ManagerFeedbackRow[];
   competitors: Array<{
     code: string;
     name: string;
@@ -35,6 +37,7 @@ export default function AdminDashboard({
   initialOrders,
   initialDiscounts,
   initialWarehouse,
+  initialFeedback,
   competitors,
 }: AdminDashboardProps) {
   const [role, setRole] = useState<AdminRole | null>(initialRole);
@@ -47,14 +50,19 @@ export default function AdminDashboard({
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
 
-  const [tab, setTab] = useState<"orders" | "discounts" | "warehouse" | "radar">(
-    "orders"
-  );
+  const [tab, setTab] = useState<
+    "orders" | "discounts" | "warehouse" | "radar" | "feedback"
+  >("orders");
   const [orders, setOrders] = useState<AdminOrderRow[]>(initialOrders);
   const [discounts, setDiscounts] =
     useState<AdminDiscountRow[]>(initialDiscounts);
   const [warehouse, setWarehouse] =
     useState<AdminWarehouseRow[]>(initialWarehouse);
+  const [feedbackList, setFeedbackList] =
+    useState<ManagerFeedbackRow[]>(initialFeedback);
+  const [fbArea, setFbArea] = useState("Витрина / Поиск");
+  const [fbComment, setFbComment] = useState("");
+  const [fbStatus, setFbStatus] = useState<string | null>(null);
 
   // Форма ручной скидки
   const [discScope, setDiscScope] = useState<"SKU" | "CATEGORY">("SKU");
@@ -73,10 +81,11 @@ export default function AdminDashboard({
   const [importStatus, setImportStatus] = useState<string | null>(null);
 
   async function refreshAll() {
-    const [oRes, dRes, wRes] = await Promise.all([
+    const [oRes, dRes, wRes, fRes] = await Promise.all([
       fetch("/api/admin/orders"),
       fetch("/api/admin/discounts"),
       fetch("/api/admin/warehouse"),
+      fetch("/api/admin/feedback"),
     ]);
     if (oRes.ok) {
       const oData = (await oRes.json()) as { orders: AdminOrderRow[] };
@@ -90,6 +99,32 @@ export default function AdminDashboard({
       const wData = (await wRes.json()) as { items: AdminWarehouseRow[] };
       setWarehouse(wData.items);
     }
+    if (fRes.ok) {
+      const fData = (await fRes.json()) as { items: ManagerFeedbackRow[] };
+      setFeedbackList(fData.items);
+    }
+  }
+
+  async function handleSubmitFeedback(e: React.FormEvent) {
+    e.preventDefault();
+    setFbStatus(null);
+    const res = await fetch("/api/admin/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ area: fbArea, comment: fbComment }),
+    });
+    const data = (await res.json()) as {
+      ok?: boolean;
+      error?: string;
+      items?: ManagerFeedbackRow[];
+    };
+    if (!res.ok) {
+      setFbStatus(data.error || "Ошибка сохранения");
+      return;
+    }
+    if (data.items) setFeedbackList(data.items);
+    setFbComment("");
+    setFbStatus("Спасибо! Предложение сохранено для команды разработки.");
   }
 
   async function handlePasswordStep(e: React.FormEvent) {
@@ -246,6 +281,35 @@ export default function AdminDashboard({
     }
     setImportStatus(
       `Загружено строк: ${data.report.totalRows}, сопоставлено SKU: ${data.report.matchedOffers}`
+    );
+  }
+
+  async function handleUploadExcelPrice(
+    e: React.ChangeEvent<HTMLInputElement>
+  ) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportStatus("Читаем файл прайс-листа...");
+    const formData = new FormData();
+    formData.append("competitorCode", compCode);
+    formData.append("file", file);
+
+    const res = await fetch("/api/admin/radar-import", {
+      method: "POST",
+      body: formData,
+    });
+    const data = (await res.json()) as {
+      ok?: boolean;
+      error?: string;
+      report?: { totalRows: number; matchedOffers: number; skippedRows: number };
+    };
+    e.target.value = "";
+    if (!res.ok || !data.report) {
+      setImportStatus(data.error || "Ошибка загрузки файла");
+      return;
+    }
+    setImportStatus(
+      `Файл «${file.name}»: строк=${data.report.totalRows}, сопоставлено SKU=${data.report.matchedOffers} (цены витрины пересчитаны)`
     );
   }
 
@@ -408,6 +472,7 @@ export default function AdminDashboard({
               { id: "discounts", label: "Ручные скидки менеджера" },
               { id: "warehouse", label: "Свой склад ЭЛАР" },
               { id: "radar", label: "Импорт прайсов конкурентов (1 клик)" },
+              { id: "feedback", label: `💡 Предложить доработку (${feedbackList.length})` },
             ] as const
           ).map((t) => (
             <button
@@ -687,7 +752,7 @@ export default function AdminDashboard({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-mono text-[#475569] mb-1">
-                  Поставщик / Конкурент (из 18 баз РФ)
+                  Поставщик / Конкурент (из 9 эталонов)
                 </label>
                 <select
                   value={compCode}
@@ -700,6 +765,17 @@ export default function AdminDashboard({
                     </option>
                   ))}
                 </select>
+              </div>
+              <div>
+                <label className="block text-xs font-mono text-[#475569] mb-1">
+                  Или загрузить готовый файл (.xlsx / .xls / .csv)
+                </label>
+                <input
+                  type="file"
+                  accept=".xlsx,.xls,.csv,.tsv,.txt"
+                  onChange={handleUploadExcelPrice}
+                  className="w-full rounded border border-dashed border-slate-400 px-3 py-1.5 text-xs bg-[#f8fafc] file:mr-3 file:rounded file:border-0 file:bg-[#0f172a] file:px-3 file:py-1 file:text-white file:text-xs cursor-pointer"
+                />
               </div>
             </div>
             <textarea
@@ -722,6 +798,73 @@ export default function AdminDashboard({
               Загрузить прайс в Закупочный радар
             </button>
           </form>
+        )}
+
+        {/* 5. Предложения менеджера по доработкам */}
+        {tab === "feedback" && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <form
+              onSubmit={handleSubmitFeedback}
+              className="lg:col-span-5 rounded-lg bg-white border border-[#e2e8f0] p-4 space-y-3"
+            >
+              <h2 className="font-bold text-sm">
+                Оставить пожелание / замечание по системе
+              </h2>
+              <select
+                value={fbArea}
+                onChange={(e) => setFbArea(e.target.value)}
+                className="w-full rounded border border-slate-300 px-3 py-2 text-xs bg-white"
+              >
+                <option value="Витрина / Поиск">Витрина / Поиск</option>
+                <option value="Фильтры и Шахматка">Фильтры и Шахматка</option>
+                <option value="Загрузка заявок Excel">Загрузка заявок Excel</option>
+                <option value="Админка / Заказы / Радар">Админка / Заказы / Радар</option>
+                <option value="Другое">Другое</option>
+              </select>
+              <textarea
+                rows={4}
+                required
+                value={fbComment}
+                onChange={(e) => setFbComment(e.target.value)}
+                placeholder="Напишите, что неудобно или что стоит добавить для работы с клиентами..."
+                className="w-full rounded border border-slate-300 p-3 text-xs bg-[#f8fafc]"
+              />
+              {fbStatus && (
+                <div className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded p-2">
+                  {fbStatus}
+                </div>
+              )}
+              <button
+                type="submit"
+                className="w-full py-2 rounded bg-[#1d4ed8] hover:bg-blue-800 text-white text-xs font-semibold"
+              >
+                Сохранить предложение
+              </button>
+            </form>
+
+            <div className="lg:col-span-7 rounded-lg bg-white border border-[#e2e8f0] p-4 space-y-2">
+              <h2 className="font-bold text-sm">Список зафиксированных идей</h2>
+              {feedbackList.length === 0 ? (
+                <div className="text-xs text-[#475569]">
+                  Пока пусто. Менеджер может оставлять здесь любые замечания при тестировании.
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 space-y-2">
+                  {feedbackList.map((f) => (
+                    <div key={f.id} className="pt-2 text-xs space-y-1">
+                      <div className="flex items-center justify-between font-mono text-[11px] text-[#475569]">
+                        <span>
+                          [{f.authorRole}] · {f.area}
+                        </span>
+                        <span>{f.createdAt}</span>
+                      </div>
+                      <div className="text-sm text-[#0f172a]">{f.comment}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         )}
       </main>
     </div>

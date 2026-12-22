@@ -8,6 +8,7 @@ import {
   buildPalletMessageText,
   getMessengerLinks,
 } from "@/lib/integrations/messengers";
+import { resolveContextFilterProfile } from "@/lib/catalog/context-filters";
 import type {
   CatalogStatsDTO,
   PublicCategoryDTO,
@@ -27,40 +28,13 @@ interface CartItem {
 
 const MIN_ORDER_RUB = 30000;
 
-const DIAMETERS = [
-  "all",
-  "M3",
-  "M4",
-  "M5",
-  "M6",
-  "M8",
-  "M10",
-  "M12",
-  "M14",
-  "M16",
-  "M20",
-  "M24",
-  "M30",
-  "M36",
-  "M42",
-  "M48",
-];
-
-const LENGTH_RANGES = [
-  { id: "all", label: "Любая длина", min: undefined, max: undefined },
-  { id: "short", label: "≤ 30 мм", min: 1, max: 30 },
-  { id: "mid", label: "30–60 мм", min: 30, max: 60 },
-  { id: "long", label: "65–120 мм", min: 65, max: 120 },
-  { id: "xlong", label: "130+ мм", min: 130, max: undefined },
-];
-
 const QUICK_HINTS = [
   "болт 12х50 8.8",
-  "DIN 933",
-  "ГОСТ 7798",
+  "шайба 12 DIN 125",
+  "саморез 4,2х50 сверло",
   "гайка м16",
+  "шпилька м12 1000",
   "нерж А2",
-  "винт м6",
 ];
 
 function formatRub(val: number): string {
@@ -79,7 +53,14 @@ export default function CaliperTerminal({
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [selectedDiameter, setSelectedDiameter] = useState("all");
   const [selectedLengthId, setSelectedLengthId] = useState("all");
+  const [selectedSubtypeId, setSelectedSubtypeId] = useState<string | null>(null);
+  const [selectedFinishId, setSelectedFinishId] = useState<string | null>(null);
   const [highStrengthOnly, setHighStrengthOnly] = useState(false);
+
+  const contextProfile = useMemo(
+    () => resolveContextFilterProfile(selectedCategory, query),
+    [selectedCategory, query]
+  );
 
   const [filteredProducts, setFilteredProducts] =
     useState<PublicProductDTO[]>(initialProducts);
@@ -100,9 +81,19 @@ export default function CaliperTerminal({
     selectedCategory !== "all" ||
     selectedDiameter !== "all" ||
     selectedLengthId !== "all" ||
+    selectedSubtypeId !== null ||
+    selectedFinishId !== null ||
     highStrengthOnly;
 
   const products = hasFilters ? filteredProducts : initialProducts;
+
+  function handleSelectCategory(slug: string) {
+    setSelectedCategory(slug);
+    setSelectedDiameter("all");
+    setSelectedLengthId("all");
+    setSelectedSubtypeId(null);
+    setSelectedFinishId(null);
+  }
 
   // Запрос к супер-поисковику с дебаунсом
   useEffect(() => {
@@ -114,13 +105,24 @@ export default function CaliperTerminal({
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const lenRange = LENGTH_RANGES.find((l) => l.id === selectedLengthId);
+        const lenRange = contextProfile.showLength
+          ? contextProfile.lengthPresets.find((l) => l.id === selectedLengthId)
+          : undefined;
+        const subChip = contextProfile.subtypeChips.find(
+          (c) => c.id === selectedSubtypeId
+        );
+        const finChip = contextProfile.finishChips.find(
+          (c) => c.id === selectedFinishId
+        );
+
         const sp = new URLSearchParams();
         if (query.trim()) sp.set("q", query.trim());
         if (selectedCategory !== "all") sp.set("category", selectedCategory);
         if (selectedDiameter !== "all") sp.set("diameter", selectedDiameter);
         if (lenRange?.min !== undefined) sp.set("lenMin", String(lenRange.min));
         if (lenRange?.max !== undefined) sp.set("lenMax", String(lenRange.max));
+        if (subChip) sp.set("subtype", subChip.tokens.join(","));
+        if (finChip) sp.set("finish", finChip.tokens.join(","));
         if (highStrengthOnly) sp.set("hs", "1");
 
         const res = await fetch(`/api/catalog/search?${sp.toString()}`, {
@@ -154,8 +156,11 @@ export default function CaliperTerminal({
     selectedCategory,
     selectedDiameter,
     selectedLengthId,
+    selectedSubtypeId,
+    selectedFinishId,
     highStrengthOnly,
     hasFilters,
+    contextProfile,
   ]);
 
   // Загрузка применимых аналогов для выбранной позиции
@@ -379,12 +384,12 @@ export default function CaliperTerminal({
             </div>
           </div>
 
-          {/* Шкала Цифрового Штангенциркуля (Диаметр) */}
-          <div className="rounded-lg bg-[#111827] border border-slate-700/80 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+          {/* Шкала Цифрового Штангенциркуля (Адаптивная под контекст) */}
+          <div className="rounded-lg bg-[#111827] border border-slate-700/80 p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-mono text-slate-300">
                 <span className="w-2 h-2 rounded-full bg-[#d97706]" />
-                ШКАЛА ШТАНГЕНЦИРКУЛЯ · ДИАМЕТР (мм)
+                {contextProfile.title.toUpperCase()} · {contextProfile.diameterUnitLabel}
               </div>
               <div className="text-xs font-mono text-amber-400 tabular-nums">
                 {selectedDiameter === "all"
@@ -394,7 +399,7 @@ export default function CaliperTerminal({
             </div>
 
             <div className="flex items-center gap-1 overflow-x-auto pb-1">
-              {DIAMETERS.map((d) => {
+              {contextProfile.diameters.map((d) => {
                 const active = selectedDiameter === d;
                 return (
                   <button
@@ -413,26 +418,82 @@ export default function CaliperTerminal({
               })}
             </div>
 
-            {/* Нижняя шкала: Длина + Высокопрочка */}
-            <div className="mt-2.5 pt-2.5 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
+            {/* Контекстные чипсы типа/конструкции (появляются только для активного вида крепежа) */}
+            {contextProfile.subtypeChips.length > 0 && (
+              <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center gap-1.5">
                 <span className="text-[11px] font-mono text-slate-400 mr-1">
-                  ДЛИНА L:
+                  ТИП / СТАНДАРТ:
                 </span>
-                {LENGTH_RANGES.map((lr) => {
-                  const active = selectedLengthId === lr.id;
+                {contextProfile.subtypeChips.map((chip) => {
+                  const active = selectedSubtypeId === chip.id;
                   return (
                     <button
-                      key={lr.id}
+                      key={chip.id}
                       type="button"
-                      onClick={() => setSelectedLengthId(lr.id)}
-                      className={`px-2 py-1 rounded font-mono text-xs border transition-colors ${
+                      onClick={() =>
+                        setSelectedSubtypeId(active ? null : chip.id)
+                      }
+                      className={`px-2.5 py-1 rounded text-xs font-medium border transition-colors ${
                         active
-                          ? "bg-blue-700 text-white border-blue-400"
+                          ? "bg-[#1d4ed8] text-white border-blue-400"
                           : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
                       }`}
                     >
-                      {lr.label}
+                      {chip.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Полоска покрытия / материала + Длина (если нужна) + Высокопрочка */}
+            <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {contextProfile.showLength && (
+                  <>
+                    <span className="text-[11px] font-mono text-slate-400 mr-0.5">
+                      ДЛИНА:
+                    </span>
+                    {contextProfile.lengthPresets.map((lr) => {
+                      const active = selectedLengthId === lr.id;
+                      return (
+                        <button
+                          key={lr.id}
+                          type="button"
+                          onClick={() => setSelectedLengthId(lr.id)}
+                          className={`px-2 py-1 rounded font-mono text-xs border transition-colors ${
+                            active
+                              ? "bg-blue-700 text-white border-blue-400"
+                              : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
+                          }`}
+                        >
+                          {lr.label}
+                        </button>
+                      );
+                    })}
+                    <span className="text-slate-700 mx-1">|</span>
+                  </>
+                )}
+
+                <span className="text-[11px] font-mono text-slate-400 mr-0.5">
+                  ПОКРЫТИЕ:
+                </span>
+                {contextProfile.finishChips.map((chip) => {
+                  const active = selectedFinishId === chip.id;
+                  return (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() =>
+                        setSelectedFinishId(active ? null : chip.id)
+                      }
+                      className={`px-2 py-1 rounded font-mono text-xs border transition-colors ${
+                        active
+                          ? "bg-emerald-700 text-white border-emerald-400"
+                          : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
+                      }`}
+                    >
+                      {chip.label}
                     </button>
                   );
                 })}
@@ -452,7 +513,7 @@ export default function CaliperTerminal({
                     highStrengthOnly ? "bg-white" : "bg-amber-500"
                   }`}
                 />
-                Высокопрочный / спецсталь (8.8–12.9, HV, A2/A4)
+                Высокопроч. (8.8–12.9, HV)
               </button>
             </div>
           </div>
@@ -461,7 +522,7 @@ export default function CaliperTerminal({
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
             <button
               type="button"
-              onClick={() => setSelectedCategory("all")}
+              onClick={() => handleSelectCategory("all")}
               className={`shrink-0 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
                 selectedCategory === "all"
                   ? "bg-white text-[#0f172a] border-white font-semibold"
@@ -476,7 +537,7 @@ export default function CaliperTerminal({
                 <button
                   key={cat.slug}
                   type="button"
-                  onClick={() => setSelectedCategory(cat.slug)}
+                  onClick={() => handleSelectCategory(cat.slug)}
                   className={`shrink-0 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
                     active
                       ? "bg-white text-[#0f172a] border-white font-semibold"

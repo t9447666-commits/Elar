@@ -12,9 +12,13 @@
     "lint": "eslint",
     "db:init": "tsx src/lib/db/init.ts",
     "sync:smetiz": "tsx src/lib/parser/smetiz-sync.ts",
+    "sync:opm": "tsx src/lib/parser/opm-sklad-sync.ts",
+    "sync:suppliers": "tsx src/lib/parser/open-suppliers-sync.ts",
     "import:warehouse": "tsx src/lib/parser/legacy-warehouse-import.ts",
     "reconcile:warehouse": "tsx src/lib/parser/warehouse-reconcile.ts",
+    "canonize:catalog": "tsx src/lib/parser/canonize-catalog.ts",
     "media:generate": "tsx src/lib/media/blueprint-generator.ts",
+    "media:yandex": "tsx src/lib/media/yandex-feed-images.ts",
     "bot:orders": "tsx services/telegram-order-bot/index.ts",
     "bot:owner": "tsx services/telegram-owner-bot/index.ts",
     "radar:sync": "tsx services/price-radar/index.ts"
@@ -23,7 +27,9 @@
     "better-sqlite3": "^13.2.0",
     "next": "16.5.3",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "sharp": "^0.35.6",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentAdminRole } from "@/lib/auth/admin-auth";
+import { parseExcelBufferToPriceRows } from "@/lib/parser/open-suppliers-sync";
 import {
   importCompetitorPriceRows,
   parseCompetitorCsvText,
@@ -12,6 +13,44 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    const contentType = request.headers.get("content-type") || "";
+
+    if (contentType.includes("multipart/form-data")) {
+      const formData = await request.formData();
+      const competitorCode = String(formData.get("competitorCode") || "").trim();
+      const file = formData.get("file");
+
+      if (!competitorCode || !(file instanceof File)) {
+        return NextResponse.json(
+          { error: "Выберите поставщика и прикрепите файл .xlsx / .xls / .csv" },
+          { status: 400 }
+        );
+      }
+
+      const fileName = file.name.toLowerCase();
+      let rows;
+      if (fileName.endsWith(".csv") || fileName.endsWith(".tsv") || fileName.endsWith(".txt")) {
+        const text = await file.text();
+        rows = parseCompetitorCsvText(text);
+      } else {
+        const buffer = await file.arrayBuffer();
+        rows = parseExcelBufferToPriceRows(buffer, `upload://${file.name}`);
+      }
+
+      if (rows.length === 0) {
+        return NextResponse.json(
+          {
+            error:
+              "В файле не найдено строк с наименованием и ценой (проверьте колонки Наименование / Цена)",
+          },
+          { status: 400 }
+        );
+      }
+
+      const report = importCompetitorPriceRows(competitorCode, rows);
+      return NextResponse.json({ ok: true, report });
+    }
+
     const body = (await request.json()) as {
       competitorCode?: string;
       csvText?: string;

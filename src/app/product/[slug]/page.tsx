@@ -6,6 +6,7 @@ import {
   findProductAnalogs,
   getPublicProductBySlug,
 } from "@/lib/db/public-queries";
+import { getYandexImagePath } from "@/lib/media/blueprint-map";
 
 interface ProductPageProps {
   params: Promise<{ slug: string }>;
@@ -49,7 +50,7 @@ async function ProductCardContent({ params }: ProductPageProps) {
     "@type": "Product",
     sku: product.sku,
     name: product.name,
-    image: `${siteUrl}${product.blueprintPath}`,
+    image: `${siteUrl}${getYandexImagePath(product.categoryName || product.name)}`,
     category: product.categoryName || "Крепеж и метизы",
     brand: { "@type": "Brand", name: "ELAR.GROUP" },
     offers: {

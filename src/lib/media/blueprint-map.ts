@@ -1,16 +1,18 @@
 /**
- * Сопоставление категорий и наименований крепежа с авторскими SVG-чертежами ELAR.GROUP.
+ * Сопоставление категорий и наименований крепежа с авторскими чертежами ELAR.GROUP.
+ * - getBlueprintPath(): векторный темный SVG для интерфейса терминала на сайте.
+ * - getYandexImagePath(): растровый светлый JPG 1000×1000 для Яндекс.Товаров, Директа и Schema.org.
  */
-export function getBlueprintPath(categoryOrName: string | null | undefined): string {
+function resolveCategorySlug(categoryOrName: string | null | undefined): string {
   const s = (categoryOrName ?? "").toLowerCase();
-  if (s.includes("гайк")) return "/images/blueprints/gajki.svg";
+  if (s.includes("гайк")) return "gajki";
   if (s.includes("шайб") || s.includes("гровер") || s.includes("кольц")) {
-    return "/images/blueprints/shajby.svg";
+    return "shajby";
   }
-  if (s.includes("винт")) return "/images/blueprints/vinty.svg";
-  if (s.includes("шпильк") || s.includes("штанг")) return "/images/blueprints/shpilki.svg";
-  if (s.includes("анкер")) return "/images/blueprints/ankery.svg";
-  if (s.includes("саморез") || s.includes("шуруп")) return "/images/blueprints/samorezy.svg";
+  if (s.includes("винт")) return "vinty";
+  if (s.includes("шпильк") || s.includes("штанг")) return "shpilki";
+  if (s.includes("анкер")) return "ankery";
+  if (s.includes("саморез") || s.includes("шуруп")) return "samorezy";
   if (
     s.includes("такелаж") ||
     s.includes("рым") ||
@@ -19,13 +21,21 @@ export function getBlueprintPath(categoryOrName: string | null | undefined): str
     s.includes("талреп") ||
     s.includes("цеп")
   ) {
-    return "/images/blueprints/takelazh.svg";
+    return "takelazh";
   }
-  if (s.includes("заклеп") || s.includes("заклёп")) return "/images/blueprints/zaklyopki.svg";
-  if (s.includes("хомут")) return "/images/blueprints/homuty.svg";
-  if (s.includes("дюбел")) return "/images/blueprints/dyubeli.svg";
+  if (s.includes("заклеп") || s.includes("заклёп")) return "zaklyopki";
+  if (s.includes("хомут")) return "homuty";
+  if (s.includes("дюбел")) return "dyubeli";
   if (s.includes("угол") || s.includes("перфор") || s.includes("пластин")) {
-    return "/images/blueprints/perforirovannyj.svg";
+    return "perforirovannyj";
   }
-  return "/images/blueprints/bolty.svg";
+  return "bolty";
+}
+
+export function getBlueprintPath(categoryOrName: string | null | undefined): string {
+  return `/images/blueprints/${resolveCategorySlug(categoryOrName)}.svg`;
+}
+
+export function getYandexImagePath(categoryOrName: string | null | undefined): string {
+  return `/images/yandex/${resolveCategorySlug(categoryOrName)}.jpg`;
 }

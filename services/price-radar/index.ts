@@ -1,10 +1,12 @@
 import { closeDb, getDb } from "../../src/lib/db";
 import { initializeSchema } from "../../src/lib/db/schema";
 import { sanitizeHtmlForParser } from "../../src/lib/parser/html-sanitizer";
+import { runOpenSuppliersSync } from "../../src/lib/parser/open-suppliers-sync";
+import { runOpmSkladSync } from "../../src/lib/parser/opm-sklad-sync";
 import { runSmetizSync } from "../../src/lib/parser/smetiz-sync";
 import {
   importCompetitorPriceRows,
-  runSafetyKillswitchAudit,
+  recalculateLowestMarketPrices,
   type CompetitorPriceRowInput,
 } from "../../src/lib/pricing/price-engine";
 
@@ -34,7 +36,7 @@ function syncSmetizBenchmarkOffers(): number {
         p.benchmark_url,
         datetime('now')
       FROM products p
-      WHERE p.is_active = 1 AND p.benchmark_price_rub > 0 AND p.sku NOT LIKE 'EL-%'
+      WHERE p.is_active = 1 AND p.benchmark_price_rub > 0
       ON CONFLICT(product_id, competitor_id) DO UPDATE SET
         price_rub = excluded.price_rub,
         in_stock = excluded.in_stock,
@@ -172,15 +174,26 @@ export async function runPriceRadarCycle(options?: {
     console.warn("  ⚠️ [prominvest] Ошибка обновления:", e);
   });
 
-  const audit = runSafetyKillswitchAudit();
+  await runOpmSkladSync({ maxPagesPerStandard: 1 }).catch((e) => {
+    console.warn("  ⚠️ [opm] Ошибка обновления Онлайн-Склада ОПМ:", e);
+  });
+
+  await runOpenSuppliersSync().catch((e) => {
+    console.warn("  ⚠️ [open-suppliers] Ошибка обновления открытых площадок:", e);
+  });
+
+  const recalc = recalculateLowestMarketPrices();
   console.log(
-    `  🛡️ Аудит предохранителей (10% / 20%): проверено=${audit.checkedProducts}, алярмов(>10%)=${audit.alarms10Count}, заморожено(>=20%)=${audit.frozen20Count}`
+    `  💰 Пересчет «Ниже всех конкурентов»: оценено=${recalc.evaluatedProducts}, снижено/обновлено=${recalc.repricedProducts}, карантин(>40%)=${recalc.quarantinedOffers}`
+  );
+  console.log(
+    `  🛡️ Аудит предохранителей (10% / 20%): проверено=${recalc.safety.checkedProducts}, алярмов(>10%)=${recalc.safety.alarms10Count}, заморожено(>=20%)=${recalc.safety.frozen20Count}`
   );
 
   closeDb();
 }
 
-if (require.main === module) {
+if (import.meta.url === `file://${process.argv[1]}`) {
   const args = process.argv.slice(2);
   const withSmetiz = args.includes("--with-smetiz");
   const pagesArg = args.find((a) => a.startsWith("--pages="));

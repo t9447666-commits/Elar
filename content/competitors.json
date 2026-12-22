@@ -6,159 +6,87 @@
     "region": "Санкт-Петербург",
     "role": "PRIMARY_BENCHMARK",
     "priority": 1,
-    "notes": "Главный эталон номенклатурной матрицы и базовой цены (витрина ELAR = на 1–3% ниже)"
+    "categoryScope": "ALL",
+    "notes": "Эталон №1 номенклатуры и цен (СПб). Оптовые поставки метизов и крепежа со склада."
   },
   {
     "id": "opm",
-    "name": "ОПМ",
-    "url": "https://opm.ru",
+    "name": "ОПМ (Онлайн-Склад)",
+    "url": "https://sklad.opm.ru/index.php",
     "region": "Москва и Санкт-Петербург",
-    "role": "PROCUREMENT_RADAR",
+    "role": "PRIMARY_BENCHMARK",
     "priority": 1,
-    "notes": "Крупный оптовый поставщик промышленного крепежа со складом в СПб и МСК"
+    "categoryScope": "ALL",
+    "notes": "Закрытый B2B Онлайн-Склад ОПМ (авторизация через .env). Живые остатки СПб/МСК и оптовые цены."
   },
   {
-    "id": "prominvest",
-    "name": "Проминвест",
-    "url": "https://prominvest.spb.ru",
+    "id": "purolat",
+    "name": "Пуролат",
+    "url": "https://purolat.com",
     "region": "Санкт-Петербург",
-    "role": "PROCUREMENT_RADAR",
+    "role": "PRIMARY_BENCHMARK",
     "priority": 1,
-    "notes": "Оптовые поставки промышленного крепежа и метизов от производителей в СПб"
+    "categoryScope": "ALL",
+    "notes": "Санкт-Петербург. Оптовые поставки метизов и крепежа со склада, широкий ассортимент по ценам поставщика."
   },
   {
-    "id": "traiv",
-    "name": "ТРАЙВ-КОМПЛЕКТ",
-    "url": "https://traiv-komplekt.ru",
-    "region": "Москва и Санкт-Петербург",
-    "role": "PROCUREMENT_RADAR",
-    "priority": 1,
-    "notes": "Крупный поставщик и производство метизов (СПб/МСК), повышенные классы прочности"
-  },
-  {
-    "id": "letfix",
-    "name": "ЛЕТФИКС",
-    "url": "https://letfix.ru",
-    "region": "Санкт-Петербург и Москва",
-    "role": "PROCUREMENT_RADAR",
-    "priority": 1,
-    "notes": "СПб; широкий ассортимент метизов, прочность 8.8/10.9/12.9 и нержавейка"
-  },
-  {
-    "id": "oniks-krep",
-    "name": "Оникс Крепёж",
-    "url": "https://oniks-krep.ru",
+    "id": "svm24",
+    "name": "СВМ",
+    "url": "https://svm24.ru",
     "region": "Санкт-Петербург",
-    "role": "PROCUREMENT_RADAR",
+    "role": "PRIMARY_BENCHMARK",
     "priority": 1,
-    "notes": "Санкт-Петербург; крепеж 8.8/10.9 и нержавеющий крепеж"
+    "categoryScope": "ALL",
+    "notes": "Санкт-Петербург. Оптовый поставщик метизов и крепежа с открытыми ценами и наличием."
   },
   {
     "id": "krepcom",
     "name": "КРЕПКОМ",
     "url": "https://krepcom.ru",
     "region": "Москва и Санкт-Петербург",
-    "role": "PROCUREMENT_RADAR",
-    "priority": 2,
-    "notes": "Оптовая и розничная продажа промышленного и строительного крепежа"
-  },
-  {
-    "id": "kmp-trade",
-    "name": "КМП-ТРЕЙД",
-    "url": "https://kmp-trade.ru",
-    "region": "Москва и Санкт-Петербург",
-    "role": "PROCUREMENT_RADAR",
-    "priority": 2,
-    "notes": "Оптовые поставки крепежа (СПб/МСК)"
-  },
-  {
-    "id": "krep-komp",
-    "name": "КРЕП-КОМП",
-    "url": "https://krep-komp.ru",
-    "region": "Москва и Санкт-Петербург",
-    "role": "PROCUREMENT_RADAR",
-    "priority": 2,
-    "notes": "Оптовая торговля метизной продукцией (СПб/МСК)"
-  },
-  {
-    "id": "himtex",
-    "name": "ХИМТЕКС",
-    "url": "https://himtex.su",
-    "region": "Москва и Санкт-Петербург",
-    "role": "PROCUREMENT_RADAR",
-    "priority": 2,
-    "notes": "Строительный крепеж, шпильки и анкерные системы (СПб/МСК)"
-  },
-  {
-    "id": "rus-bolt",
-    "name": "Машкрепеж",
-    "url": "https://www.rus-bolt.ru",
-    "region": "РФ",
-    "role": "PROCUREMENT_RADAR",
-    "priority": 2,
-    "notes": "Крепеж по ГОСТ и DIN, оптовая продажа в т.ч. по массе"
-  },
-  {
-    "id": "metizsnab",
-    "name": "МЕТИЗСНАБ",
-    "url": "https://www.metizsnab.ru",
-    "region": "Москва и МО",
-    "role": "PROCUREMENT_RADAR",
-    "priority": 3,
-    "notes": "Оптовые поставки метизов ЮЛ"
+    "role": "PRIMARY_BENCHMARK",
+    "priority": 1,
+    "categoryScope": "ALL",
+    "notes": "Москва и Санкт-Петербург. Оптовая и розничная продажа промышленного и строительного крепежа."
   },
   {
     "id": "1001krep",
     "name": "1001 КРЕПЕЖ",
     "url": "https://1001krep.ru",
     "region": "Москва и МО",
-    "role": "PROCUREMENT_RADAR",
-    "priority": 3,
-    "notes": "Оптовые и мелкооптовые поставки со склада"
+    "role": "PRIMARY_BENCHMARK",
+    "priority": 1,
+    "categoryScope": "ALL",
+    "notes": "Москва и Московская область. Оптовые и мелкооптовые поставки крепежа со склада + открытые прайсы."
   },
   {
-    "id": "krepco",
-    "name": "KREPCO.RU",
-    "url": "https://www.krepco.ru",
-    "region": "Москва",
-    "role": "PROCUREMENT_RADAR",
-    "priority": 3,
-    "notes": "Производитель и поставщик крепежа оптом"
+    "id": "oniks-krep",
+    "name": "Оникс Крепёж",
+    "url": "https://oniks-krep.ru",
+    "region": "Санкт-Петербург",
+    "role": "PRIMARY_BENCHMARK",
+    "priority": 1,
+    "categoryScope": "ALL",
+    "notes": "Санкт-Петербург. Шпильки DIN 975/976, классы прочности 8.8 и 10.9, нержавеющий крепеж."
   },
   {
-    "id": "vinto-vek",
-    "name": "ВИНТОВЕК",
-    "url": "https://vinto-vek.ru",
-    "region": "Москва и МО",
-    "role": "PROCUREMENT_RADAR",
-    "priority": 3,
-    "notes": "Оптовый поставщик крепежа, в т.ч. нерж A2-70"
+    "id": "letfix",
+    "name": "ЛЕТФИКС",
+    "url": "https://letfix.ru",
+    "region": "Санкт-Петербург и Москва",
+    "role": "PRIMARY_BENCHMARK",
+    "priority": 1,
+    "categoryScope": "ALL",
+    "notes": "СПб и МСК. Широкая матрица 8.8, 10.9 и 12.9, нержавейка (публично цены по запросу — расширяем матрицу + импорт прайса)."
   },
   {
-    "id": "bolt-ru",
-    "name": "Болт.ру",
-    "url": "https://www.bolt.ru",
-    "region": "Москва",
-    "role": "PROCUREMENT_RADAR",
-    "priority": 3,
-    "notes": "Каталог метрического и промышленного крепежа"
-  },
-  {
-    "id": "more-metizov",
-    "name": "МОРЕ-МЕТИЗОВ",
-    "url": "https://more-metizov.ru",
-    "region": "Москва и МО",
-    "role": "PROCUREMENT_RADAR",
-    "priority": 3,
-    "notes": "Метрический крепеж и метизы"
-  },
-  {
-    "id": "metiz-dvor",
-    "name": "Метизный Двор",
-    "url": "https://www.metiz-dvor.ru",
-    "region": "Москва",
-    "role": "PROCUREMENT_RADAR",
-    "priority": 3,
-    "notes": "Промышленный и строительный крепеж"
+    "id": "prominvest",
+    "name": "Проминвест (только шпильки)",
+    "url": "https://prominvest.spb.ru",
+    "region": "Санкт-Петербург",
+    "role": "PRIMARY_BENCHMARK",
+    "priority": 1,
+    "categoryScope": "SHPILKI_ONLY",
+    "notes": "Санкт-Петербург. СТРОГО ТОЛЬКО ПО ШПИЛЬКАМ (DIN 975/976, ГОСТ). Остальной ассортимент у Проминвеста не учитывается."
   }
 ]

@@ -1,5 +1,45 @@
 # Летопись версий проекта ELAR (`elar.group`)
 
+## [1.0.6] — 2026-12-22 (Шаг 7.4-Б: Парсеры открытой матрицы Лерчика, правило общего прайса ОПМ и импорт Excel)
+### Сделано:
+- В [price-engine.ts](file:///Users/das/Projects/ELAR/src/lib/pricing/price-engine.ts) и [opm-sklad-sync.ts](file:///Users/das/Projects/ELAR/src/lib/parser/opm-sklad-sync.ts) уточнено правило по ОПМ: скидка `1–3%` для витрины считается **от открытых конкурентов** или **от расчетного общего прайса ОПМ (`+25%` к дилерской закупке)**, а не от дилерской цены Лерчика (чтобы исключить продажу в убыток при перекупке).
+- Создан [open-suppliers-sync.ts](file:///Users/das/Projects/ELAR/src/lib/parser/open-suppliers-sync.ts) (`npm run sync:suppliers`) и подключен в [services/price-radar/index.ts](file:///Users/das/Projects/ELAR/services/price-radar/index.ts):
+  - **Пуролат** (`purolat.com`): сбор позиций с ценами и остатками СПб;
+  - **СВМ** (`svm24.ru`): сбор крепежа из разделов `/catalog/krep/` через JSON-LD `ItemList`;
+  - **КРЕПКОМ** (`krepcom.ru`): сбор карточек и цен из `sitemap_products.part1.xml` через JSON-LD `Product`;
+  - **1001 КРЕПЕЖ** (`1001krep.ru`): скачивание и парсинг открытых `.xlsx` прайс-листов со страницы `/price`;
+  - **ЛЕТФИКС** (`letfix.ru`): добор редкой номенклатуры (`8.8 / 10.9 / 12.9 / A2 / A4`) через канонизатор ЭЛАР.
+- Установлен пакет `xlsx` и расширены [api/admin/radar-import/route.ts](file:///Users/das/Projects/ELAR/src/app/api/admin/radar-import/route.ts) + [AdminDashboard.tsx](file:///Users/das/Projects/ELAR/src/components/AdminDashboard.tsx): добавлена 1-клик загрузка файлов **`.xlsx` / `.xls` / `.csv`** прямо в Закупочный радар.
+
+## [1.0.5] — 2026-12-22 (Шаг 7.4-А: Эталонная девятка поставщиков, ядро «Ниже всех» и B2B Онлайн-Склад ОПМ)
+### Сделано:
+- Обновлен реестр эталонных поставщиков в [competitors.json](file:///Users/das/Projects/ELAR/content/competitors.json), [competitors.csv](file:///Users/das/Projects/ELAR/content/competitors.csv) и [schema.ts](file:///Users/das/Projects/ELAR/src/lib/db/schema.ts): оставлены строго **8 компаний из таблицы менеджера** (`Стройметиз`, `ОПМ Онлайн-Склад`, `Пуролат`, `СВМ`, `КРЕПКОМ`, `1001 КРЕПЕЖ`, `Оникс Крепёж`, `ЛЕТФИКС`) + **9-я компания `Проминвест` с жестким ограничением `SHPILKI_ONLY` (строго только по резьбовым шпилькам)**. Остальные 11 старых компаний удалены из реестра и БД.
+- В [price-engine.ts](file:///Users/das/Projects/ELAR/src/lib/pricing/price-engine.ts) внедрен алгоритм `recalculateLowestMarketPrices()` («Гарантированно ниже всех утвержденных конкурентов на 1–3%»): приведение всех цен к единому знаменателю за 1 шт, карантин аномальных провалов `> 40%` от медианы по позиции (`QUARANTINE_40`) и проверка предохранителей убытка (`10%` / `20%`).
+- Создан авторизованный B2B-коннектор [opm-sklad-sync.ts](file:///Users/das/Projects/ELAR/src/lib/parser/opm-sklad-sync.ts) (`npm run sync:opm`) с хранением доступа строго в `.env`: выгружает живые остатки складов ОПМ (СПб и МСК), корректно пересчитывает единицы `[шт]` и `[тыс.шт]`, сопоставляет позиции и расширяет матрицу ЭЛАР новыми каноническими SKU `EL-XXXXXX`.
+- В [services/price-radar/index.ts](file:///Users/das/Projects/ELAR/services/price-radar/index.ts) подключен единый цикл синхронизации (Сметиз + Проминвест-шпильки + B2B-склад ОПМ + пересчет минимальной цены рынка).
+
+## [1.0.4] — 2026-12-22 (Шаг 7.3: Сбор предложений менеджера в /admin и HTTPS-туннель)
+### Сделано:
+- Добавлена таблица `manager_feedback` в [schema.ts](file:///Users/das/Projects/ELAR/src/lib/db/schema.ts), API [api/admin/feedback/route.ts](file:///Users/das/Projects/ELAR/src/app/api/admin/feedback/route.ts) и вкладка **«💡 Предложить доработку»** в [AdminDashboard.tsx](file:///Users/das/Projects/ELAR/src/components/AdminDashboard.tsx).
+- Установлен `cloudflared` и запущен защищенный HTTPS-туннель к локальной витрине и `/admin` для демонстрации менеджеру.
+
+## [1.0.3] — 2026-12-22 (Шаг 7.2: Умные контекстные фильтры «Штангенциркуль-хамелеон»)
+### Сделано:
+- Создана конфигурация контекстных профилей [context-filters.ts](file:///Users/das/Projects/ELAR/src/lib/catalog/context-filters.ts) (отдельно для саморезов/шурупов, шайб/стопорных колец, гаек, болтов, винтов, шпилек, анкеров/дюбелей, заклепок).
+- В [public-queries.ts](file:///Users/das/Projects/ELAR/src/lib/db/public-queries.ts) и [api/catalog/search/route.ts](file:///Users/das/Projects/ELAR/src/app/api/catalog/search/route.ts) добавлена фильтрация по чипсам конструкции (`subtype`) и покрытия/материала (`finish`).
+- В [CaliperTerminal.tsx](file:///Users/das/Projects/ELAR/src/components/CaliperTerminal.tsx) панель автоматически перестраивает шкалу диаметров, скрывает «Длину» там, где её нет (шайбы/гайки), и показывает ровно 2 понятные полоски чипсов без перегрузки интерфейса.
+
+## [1.0.2] — 2026-12-22 (Шаг 7.1: Канонизатор названий ЭЛАР, артикулы EL-XXXXXX и шлюз-фильтр)
+### Сделано:
+- Удалены 3 непрофильные позиции из `warehouse_stock`.
+- Создан [elar-naming-canonizer.ts](file:///Users/das/Projects/ELAR/src/lib/parser/elar-naming-canonizer.ts) и встроен обязательным шлюзом-фильтром в [smetiz-sync.ts](file:///Users/das/Projects/ELAR/src/lib/parser/smetiz-sync.ts): ни одна строка со стоп-словами или без распознанного стандарта/профиля ЭЛАР больше не попадает на витрину.
+- Добавлена закрытая таблица `supplier_sku_map` в [schema.ts](file:///Users/das/Projects/ELAR/src/lib/db/schema.ts) и выполнен прогон [canonize-catalog.ts](file:///Users/das/Projects/ELAR/src/lib/parser/canonize-catalog.ts) (`npm run canonize:catalog`): `56 434` SKU переведены на фирменный стандарт названий ЭЛАР и артикулы `EL-XXXXXX`, `1 080` непрофильных позиций отсечены шлюзом.
+
+## [1.0.1] — 2026-12-22 (Растровые JPG 1000×1000 для Яндекс.Товаров и Директа)
+### Сделано:
+- Установлен `sharp` и создан генератор [yandex-feed-images.ts](file:///Users/das/Projects/ELAR/src/lib/media/yandex-feed-images.ts) (`npm run media:yandex`), сформированы **12 светлых студийных карточек `JPG 1000×1000 px`** в `public/images/yandex/` с аккуратным водяным знаком **`ELAR.GROUP`**.
+- В [blueprint-map.ts](file:///Users/das/Projects/ELAR/src/lib/media/blueprint-map.ts) добавлена `getYandexImagePath()`, подключена в YML-фид [yml-generator.ts](file:///Users/das/Projects/ELAR/src/lib/feeds/yml-generator.ts) (`<picture>`) и в микроразметку `Schema.org/Product` на [product/[slug]/page.tsx](file:///Users/das/Projects/ELAR/src/app/product/%5Bslug%5D/page.tsx).
+
 ## [1.0.0-rc1] — 2026-12-21 (Шаг 6.3: Финальный аудит Белого + Черного хакеров и комплект VPS РФ)
 ### Сделано:
 - Проведен глубокий двухконтурный аудит безопасности (White-Box + Black-Box по контуру ELAR 2.0) и устранены 5 тонких векторов:
