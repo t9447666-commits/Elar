@@ -5,6 +5,7 @@ import {
   createOrderQuoteToken,
   runAndCacheInnScoring,
 } from "@/lib/integrations/inn-scoring";
+import { sendOrderEmails } from "@/lib/integrations/smtp-mailer";
 import { notifyOrderToTelegramGroup } from "@/lib/integrations/telegram-notify";
 import { checkRateLimit, getClientIp, isIpBanned } from "@/lib/security/shield";
 
@@ -243,10 +244,10 @@ export async function POST(request: NextRequest) {
       process.env.NEXT_PUBLIC_SITE_URL || "https://elar.group"
     ).replace(/\/$/, "");
 
-    await notifyOrderToTelegramGroup({
+    const orderNotifyPayload = {
       orderId,
       orderNumber,
-      channel: "SITE",
+      channel: "SITE" as const,
       inn: innCheck.inn,
       entityType: innCheck.entityType,
       companyName,
@@ -265,7 +266,12 @@ export async function POST(request: NextRequest) {
         lineTotalRub: it.lineTotalRub,
         sourceDecision: it.sourceDecision,
       })),
-    }).catch(() => null);
+    };
+
+    await Promise.all([
+      notifyOrderToTelegramGroup(orderNotifyPayload).catch(() => null),
+      sendOrderEmails(orderNotifyPayload).catch(() => null),
+    ]);
 
     return NextResponse.json({
       ok: true,

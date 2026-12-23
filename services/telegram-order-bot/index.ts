@@ -11,6 +11,7 @@ import {
   createOrderQuoteToken,
   runAndCacheInnScoring,
 } from "../../src/lib/integrations/inn-scoring";
+import { sendOrderEmails } from "../../src/lib/integrations/smtp-mailer";
 import { notifyOrderToTelegramGroup } from "../../src/lib/integrations/telegram-notify";
 import {
   telegramApiRequest,
@@ -415,10 +416,10 @@ async function handleUpdate(upd: TgUpdate) {
       ].join("\n")
     );
 
-    await notifyOrderToTelegramGroup({
+    const tgNotifyPayload = {
       orderId: saved.orderId,
       orderNumber: saved.orderNumber,
-      channel: "TELEGRAM",
+      channel: "TELEGRAM" as const,
       inn: state.inn!,
       entityType: state.entityType ?? null,
       companyName: state.companyName || `ИНН ${state.inn}`,
@@ -432,7 +433,12 @@ async function handleUpdate(upd: TgUpdate) {
       quoteUrl: saved.quoteUrl,
       scoring,
       items: saved.items,
-    }).catch(() => null);
+    };
+
+    await Promise.all([
+      notifyOrderToTelegramGroup(tgNotifyPayload).catch(() => null),
+      sendOrderEmails(tgNotifyPayload).catch(() => null),
+    ]);
   }
 }
 

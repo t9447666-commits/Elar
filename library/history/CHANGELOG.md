@@ -1,5 +1,10 @@
 # Летопись версий проекта ELAR (`elar.group`)
 
+## [1.2.2] — 2026-12-23 (Подключение SMTP-почты для уведомлений и КП)
+### Сделано:
+- Установлен `nodemailer` и создан модуль [smtp-mailer.ts](file:///Users/das/Projects/ELAR/src/lib/integrations/smtp-mailer.ts).
+- Подключена автоматическая отправка писем менеджеру (`sale@elar.group`) и клиенту (при указании e-mail) из [api/orders/route.ts](file:///Users/das/Projects/ELAR/src/app/api/orders/route.ts) и [services/telegram-order-bot/index.ts](file:///Users/das/Projects/ELAR/services/telegram-order-bot/index.ts).
+
 ## [1.2.1] — 2026-12-23 (Фикс SOCKS5-транспорта Telegram для сервера РФ)
 ### Сделано:
 - Добавлен пакет `socks-proxy-agent` и единый транспорт [telegram-transport.ts](file:///Users/das/Projects/ELAR/src/lib/integrations/telegram-transport.ts) для `2FA`, уведомлений о заказах и polling-бота через `TELEGRAM_SOCKS5_PROXY` (исключает `ETIMEDOUT` на сервере РФ).
