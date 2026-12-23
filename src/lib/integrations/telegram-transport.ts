@@ -10,12 +10,17 @@ let cachedAgent: SocksProxyAgent | undefined;
 function getSocksAgent(): SocksProxyAgent | undefined {
   const raw = process.env.TELEGRAM_SOCKS5_PROXY?.trim();
   if (!raw) return undefined;
-  const proxyUrl = raw.startsWith("socks") ? raw : `socks5://${raw}`;
-  if (cachedAgent && cachedAgentUrl === proxyUrl) {
+  // socks5h:// передает DNS-резолвинг api.telegram.org на сторону прокси (аналог curl --socks5-hostname)
+  const normalized = raw.startsWith("socks5://")
+    ? raw.replace(/^socks5:\/\//i, "socks5h://")
+    : raw.startsWith("socks")
+      ? raw
+      : `socks5h://${raw}`;
+  if (cachedAgent && cachedAgentUrl === normalized) {
     return cachedAgent;
   }
-  cachedAgentUrl = proxyUrl;
-  cachedAgent = new SocksProxyAgent(proxyUrl);
+  cachedAgentUrl = normalized;
+  cachedAgent = new SocksProxyAgent(normalized);
   return cachedAgent;
 }
 
