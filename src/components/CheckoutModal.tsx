@@ -337,7 +337,16 @@ export default function CheckoutModal({
               />
               <span>
                 Согласен на обработку контактных данных для выставления счета и
-                исполнения заказа в соответствии с 152-ФЗ РФ.
+                исполнения заказа в соответствии с{" "}
+                <a
+                  href="/privacy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#1d4ed8] underline hover:text-blue-800"
+                >
+                  Политикой 152-ФЗ РФ
+                </a>
+                .
               </span>
             </label>
 

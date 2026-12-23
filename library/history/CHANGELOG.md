@@ -1,5 +1,19 @@
 # Летопись версий проекта ELAR (`elar.group`)
 
+## [1.2.0] — 2026-12-23 (Шаги 8.1–8.3: Закрытие всех блокеров преддеплойного аудита)
+### Сделано:
+- Создана страница политики 152-ФЗ РФ [privacy/page.tsx](file:///Users/das/Projects/ELAR/src/app/privacy/page.tsx) (`/privacy`) и добавлена ссылка в [CheckoutModal.tsx](file:///Users/das/Projects/ELAR/src/components/CheckoutModal.tsx) и подвал витрины.
+- Обновлен `<company>ООО «Система ресурсов»</company>` в YML-фиде [yml-generator.ts](file:///Users/das/Projects/ELAR/src/lib/feeds/yml-generator.ts), актуализированы [robots.txt](file:///Users/das/Projects/ELAR/public/robots.txt) (`Sitemap:`) и [llms.txt](file:///Users/das/Projects/ELAR/public/llms.txt).
+- В [radar-import/route.ts](file:///Users/das/Projects/ELAR/src/app/api/admin/radar-import/route.ts) установлен лимит загрузки файлов `10 МБ`.
+- В [elar-naming-canonizer.ts](file:///Users/das/Projects/ELAR/src/lib/parser/elar-naming-canonizer.ts) устранено задвоение первого слова у `759` позиций, удалены тестовые заказы из БД, выполнен `VACUUM` + `PRAGMA optimize`.
+- Обновлен [ecosystem.config.cjs](file:///Users/das/Projects/ELAR/deploy/ecosystem.config.cjs) под единого бота и ежедневный горячий бэкап БД [prod-db-backup.sh](file:///Users/das/Projects/ELAR/scripts/prod-db-backup.sh), сгенерированы боевые `scrypt`-хэши паролей и секреты в `.env`.
+
+## [1.1.0] — 2026-12-23 (Шаг 7.8: Реквизиты ООО «Система ресурсов» и актуальные контакты на витрине и в КП)
+### Сделано:
+- По согласованию с владельцем обновлен [.project-identity](file:///Users/das/Projects/ELAR/.project-identity) (`ООО «Система ресурсов»` — единое юрлицо для `elar.group`).
+- Создан единый справочник [requisites.ts](file:///Users/das/Projects/ELAR/src/lib/company/requisites.ts) с реквизитами `ООО «Система ресурсов»` (ИНН `7840070398`, КПП `470701001`, ОГРН `1177847311586`, Владимировка зд. 1/1, рублевый счет Райффайзенбанка) и контактами (`+7 (812) 467-86-20`, `sale@elar.group`, WhatsApp/MAX `+7 (921) 426-80-78`, Telegram `@ELAR_service_bot`).
+- Обновлены шапка и добавлен B2B-подвал в [CaliperTerminal.tsx](file:///Users/das/Projects/ELAR/src/components/CaliperTerminal.tsx), шапка [product/[slug]/page.tsx](file:///Users/das/Projects/ELAR/src/app/product/%5Bslug%5D/page.tsx), мессенджеры [messengers.ts](file:///Users/das/Projects/ELAR/src/lib/integrations/messengers.ts) и печатное КП [quote/page.tsx](file:///Users/das/Projects/ELAR/src/app/orders/%5BorderNumber%5D/quote/page.tsx).
+
 ## [1.0.9] — 2026-12-23 (Шаг 7.7: Очистка 1080 замороженных позиций и расширенный ИНН-скоринг в Telegram)
 ### Сделано:
 - Из таблицы `products` удалены `1 080` непрофильных позиций, ранее отсеченных канонизатором и вызывавших ложные алерты в пульте владельца (`is_frozen = 0` в базе).

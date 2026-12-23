@@ -8,6 +8,7 @@ import {
   buildPalletMessageText,
   getMessengerLinks,
 } from "@/lib/integrations/messengers";
+import { COMPANY_REQUISITES } from "@/lib/company/requisites";
 import {
   STRENGTH_CLASS_OPTIONS,
   resolveContextFilterProfile,
@@ -337,10 +338,10 @@ export default function CaliperTerminal({
               ОТ 30 000 ₽ · КРАТНО УПАКОВКАМ
             </span>
             <a
-              href="tel:88005506442"
+              href={COMPANY_REQUISITES.phoneHref}
               className="px-2.5 py-1 rounded bg-[#1e293b] hover:bg-slate-700 text-white border border-slate-700 transition-colors"
             >
-              8 (800) 550-64-42
+              {COMPANY_REQUISITES.phoneDisplay}
             </a>
             <div className="flex items-center gap-1">
               <a
@@ -1082,6 +1083,82 @@ export default function CaliperTerminal({
           </div>
         </aside>
       </main>
+
+      <footer className="bg-[#0f172a] text-slate-300 border-t border-slate-800 px-4 sm:px-6 py-6 text-xs">
+        <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="space-y-1">
+            <div className="font-mono font-bold text-white text-sm">
+              {COMPANY_REQUISITES.brand} · {COMPANY_REQUISITES.shortName}
+            </div>
+            <div className="text-slate-400">
+              ИНН {COMPANY_REQUISITES.inn} · КПП {COMPANY_REQUISITES.kpp} · ОГРН{" "}
+              {COMPANY_REQUISITES.ogrn}
+            </div>
+            <div className="text-slate-400">
+              {COMPANY_REQUISITES.warehouseAddress}
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <div className="font-mono text-slate-400 uppercase text-[10px]">
+              Отдел оптовых продаж (ЮЛ и ИП, НДС 22%)
+            </div>
+            <div className="flex flex-wrap items-center gap-3 font-mono">
+              <a
+                href={COMPANY_REQUISITES.phoneHref}
+                className="text-white hover:text-amber-400 font-semibold"
+              >
+                {COMPANY_REQUISITES.phoneDisplay}
+              </a>
+              <a
+                href={`mailto:${COMPANY_REQUISITES.email}`}
+                className="text-amber-400 hover:underline"
+              >
+                {COMPANY_REQUISITES.email}
+              </a>
+            </div>
+            <div className="text-slate-400 font-mono">
+              WhatsApp / MAX:{" "}
+              <a
+                href={COMPANY_REQUISITES.whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-emerald-400 hover:underline"
+              >
+                {COMPANY_REQUISITES.messengerPhoneDisplay}
+              </a>{" "}
+              · Telegram:{" "}
+              <a
+                href={COMPANY_REQUISITES.telegramBotUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-sky-400 hover:underline"
+              >
+                @ELAR_service_bot
+              </a>
+            </div>
+          </div>
+
+          <div className="space-y-1 md:text-right text-slate-400">
+            <div className="font-mono text-slate-300">
+              {COMPANY_REQUISITES.bank.name}
+            </div>
+            <div className="font-mono text-[11px]">
+              Р/С {COMPANY_REQUISITES.bank.rs} · БИК {COMPANY_REQUISITES.bank.bik}
+            </div>
+            <div className="text-[11px] text-slate-500">
+              Обработка данных по{" "}
+              <a
+                href="/privacy"
+                className="text-slate-300 underline hover:text-amber-400"
+              >
+                152-ФЗ РФ
+              </a>
+              . Отгрузка кратно упаковкам от 30 000 ₽.
+            </div>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

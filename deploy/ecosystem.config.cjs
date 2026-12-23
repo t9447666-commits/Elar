@@ -13,19 +13,9 @@ module.exports = {
       autorestart: true,
     },
     {
-      name: "elar-order-bot",
+      name: "elar-telegram-bot",
       script: "npm",
       args: "run bot:orders",
-      cwd: "/var/www/elar",
-      env: {
-        NODE_ENV: "production",
-      },
-      autorestart: true,
-    },
-    {
-      name: "elar-owner-bot",
-      script: "npm",
-      args: "run bot:owner",
       cwd: "/var/www/elar",
       env: {
         NODE_ENV: "production",
@@ -42,6 +32,14 @@ module.exports = {
       },
       autorestart: false,
       cron_restart: "15 3 * * *",
+    },
+    {
+      name: "elar-daily-backup",
+      script: "bash",
+      args: "scripts/prod-db-backup.sh",
+      cwd: "/var/www/elar",
+      autorestart: false,
+      cron_restart: "0 3 * * *",
     },
   ],
 };

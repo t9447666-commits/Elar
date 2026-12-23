@@ -3,3 +3,5 @@ Allow: /
 Disallow: /admin
 Disallow: /api/
 Disallow: /api/catalog/_export-chunk
+
+Sitemap: https://elar.group/sitemap.xml

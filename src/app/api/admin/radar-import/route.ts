@@ -27,6 +27,14 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 МБ
+      if (file.size > MAX_UPLOAD_BYTES) {
+        return NextResponse.json(
+          { error: "Размер файла не должен превышать 10 МБ" },
+          { status: 413 }
+        );
+      }
+
       const fileName = file.name.toLowerCase();
       let rows;
       if (fileName.endsWith(".csv") || fileName.endsWith(".tsv") || fileName.endsWith(".txt")) {

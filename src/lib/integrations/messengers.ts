@@ -1,3 +1,4 @@
+import { COMPANY_REQUISITES } from "@/lib/company/requisites";
 import type { PublicProductDTO } from "@/lib/db/public-queries";
 
 export interface MessengerCartLine {
@@ -35,11 +36,11 @@ export function getMessengerLinks(messageText: string) {
   const encoded = encodeURIComponent(messageText);
 
   const tgBase =
-    process.env.NEXT_PUBLIC_TELEGRAM_ORDER_BOT_URL || "https://t.me/ELAR_service_bot";
+    process.env.NEXT_PUBLIC_TELEGRAM_ORDER_BOT_URL || COMPANY_REQUISITES.telegramBotUrl;
   const waBase =
-    process.env.NEXT_PUBLIC_WHATSAPP_URL || "https://wa.me/78005506442";
+    process.env.NEXT_PUBLIC_WHATSAPP_URL || COMPANY_REQUISITES.whatsappUrl;
   const maxBase =
-    process.env.NEXT_PUBLIC_MAX_URL || "https://max.ru";
+    process.env.NEXT_PUBLIC_MAX_URL || COMPANY_REQUISITES.maxUrl;
 
   const tgSep = tgBase.includes("?") ? "&" : "?";
   const waSep = waBase.includes("?") ? "&" : "?";

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { COMPANY_REQUISITES } from "@/lib/company/requisites";
 import {
   findProductAnalogs,
   getPublicProductBySlug,
@@ -82,8 +83,11 @@ async function ProductCardContent({ params }: ProductPageProps) {
           </Link>
           <div className="flex items-center gap-3 text-xs font-mono">
             <span className="text-amber-400">ОПТ ОТ 30 000 ₽ · НДС 22%</span>
-            <a href="tel:88005506442" className="text-slate-200 hover:text-white">
-              8 (800) 550-64-42
+            <a
+              href={COMPANY_REQUISITES.phoneHref}
+              className="text-slate-200 hover:text-white"
+            >
+              {COMPANY_REQUISITES.phoneDisplay}
             </a>
           </div>
         </div>

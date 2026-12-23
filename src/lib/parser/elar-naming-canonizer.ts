@@ -223,10 +223,14 @@ function formatFinishCode(input: CanonizeInput): string {
 function cleanStandardLabel(std?: string | null): string | null {
   if (!std) return null;
   const trimmed = std.trim();
-  if (!/(?:DIN|ГОСТ|ISO|EN|ART|АРТ)/i.test(trimmed)) return null;
-  return trimmed
+  const stdMatch =
+    /(?:DIN|ГОСТ(?:\s*Р)?|ISO|EN|ART|АРТ)\s*[A-Za-zА-Яа-я0-9.-]+/i.exec(
+      trimmed
+    );
+  if (!stdMatch) return null;
+  return stdMatch[0]
     .replace(/\s+/g, " ")
-    .replace(/^(DIN|ISO)(\d)/i, "$1 $2");
+    .replace(/^(DIN|ISO|EN)(\d)/i, "$1 $2");
 }
 
 /**

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import PrintQuoteButton from "@/components/PrintQuoteButton";
+import { COMPANY_REQUISITES } from "@/lib/company/requisites";
 import { getDb } from "@/lib/db";
 import { verifyOrderQuoteToken } from "@/lib/integrations/inn-scoring";
 
@@ -91,13 +92,22 @@ async function QuoteDocument({ params, searchParams }: OrderQuoteProps) {
         <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-[#0f172a] pb-4 mb-6">
           <div>
             <div className="text-xl font-bold tracking-tight font-mono">
-              ELAR.GROUP
+              {COMPANY_REQUISITES.brand}
             </div>
-            <div className="text-xs text-[#475569] mt-1">
-              Федеральная B2B-платформа крепежа и метизов · ООО «ЭЛАР»
+            <div className="text-xs text-[#0f172a] font-semibold mt-1">
+              Поставщик: {COMPANY_REQUISITES.fullName}
             </div>
             <div className="text-xs text-[#475569]">
-              Тел.: 8 (800) 550-64-42 · E-mail: sale@elar.group · https://elar.group
+              ИНН {COMPANY_REQUISITES.inn} · КПП {COMPANY_REQUISITES.kpp} · ОГРН{" "}
+              {COMPANY_REQUISITES.ogrn}
+            </div>
+            <div className="text-xs text-[#475569]">
+              Адрес: {COMPANY_REQUISITES.legalAddress}
+            </div>
+            <div className="text-xs text-[#475569]">
+              Тел.: {COMPANY_REQUISITES.phoneDisplay} · WhatsApp/MAX:{" "}
+              {COMPANY_REQUISITES.messengerPhoneDisplay} · E-mail:{" "}
+              {COMPANY_REQUISITES.email}
             </div>
           </div>
           <div className="text-left sm:text-right font-mono text-xs">
@@ -193,7 +203,22 @@ async function QuoteDocument({ params, searchParams }: OrderQuoteProps) {
           </div>
         </div>
 
-        <div className="mt-8 pt-4 border-t border-slate-200 text-[11px] text-[#475569]">
+        <div className="mt-6 rounded-lg border border-slate-200 bg-slate-50 p-3 text-[11px] text-[#334155] font-mono space-y-0.5">
+          <div className="font-bold text-[#0f172a]">
+            БАНКОВСКИЕ РЕКВИЗИТЫ ПОСТАВЩИКА ({COMPANY_REQUISITES.shortName}):
+          </div>
+          <div>
+            Банк: {COMPANY_REQUISITES.bank.name} · БИК {COMPANY_REQUISITES.bank.bik}
+          </div>
+          <div>
+            Р/С: {COMPANY_REQUISITES.bank.rs} · К/С: {COMPANY_REQUISITES.bank.ks}
+          </div>
+          <div>
+            Генеральный директор: {COMPANY_REQUISITES.director}
+          </div>
+        </div>
+
+        <div className="mt-4 pt-4 border-t border-slate-200 text-[11px] text-[#475569]">
           Коммерческое предложение действительно 24 часа. Отгрузка осуществляется
           строго кратно заводским упаковкам после поступления оплаты по счету.
         </div>

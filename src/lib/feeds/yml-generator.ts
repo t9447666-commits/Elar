@@ -1,3 +1,4 @@
+import { COMPANY_REQUISITES } from "@/lib/company/requisites";
 import { getDb } from "@/lib/db";
 import { getYandexImagePath } from "@/lib/media/blueprint-map";
 
@@ -79,7 +80,7 @@ export function buildYandexYmlFeed(limitOffers = 25000): string {
     `<yml_catalog date="${nowIso}">`,
     "<shop>",
     "<name>ЭЛАР (ELAR.GROUP)</name>",
-    "<company>ООО ЭЛАР</company>",
+    `<company>${escapeXml(COMPANY_REQUISITES.shortName)}</company>`,
     `<url>${escapeXml(siteUrl)}</url>`,
     "<currencies>",
     '  <currency id="RUR" rate="1"/>',

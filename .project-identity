@@ -8,4 +8,4 @@ B2B_ONLY=true
 MIN_ORDER_RUB=30000
 ALLOWED_CUSTOMERS=Юридические лица и ИП (с обязательным ИНН-скорингом)
 PRIMARY_BENCHMARK=https://smetiz.ru
-FORBIDDEN_KEYWORDS=screpa,скрепа,screpa-pro,sr.company,система ресурсов,nomura,лазерная резка 6 квт,нестинг,1с-битрикс,aspro_max
+FORBIDDEN_KEYWORDS=screpa,скрепа,screpa-pro,sr.company,nomura,лазерная резка 6 квт,нестинг,1с-битрикс,aspro_max
