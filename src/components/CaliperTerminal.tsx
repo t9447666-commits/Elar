@@ -382,8 +382,8 @@ export default function CaliperTerminal({
       </header>
 
       {/* 2. Цифровой Штангенциркуль и Супер-Поисковик */}
-      <section className="bg-[#0f172a] text-white border-b border-slate-800 pb-5 pt-4">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-4">
+      <section className="bg-[#0f172a] text-white border-b border-slate-800 pb-5 pt-4 [overflow-anchor:none]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-3.5">
           {/* Командная строка супер-поиска */}
           <div className="relative">
             <div className="flex items-center bg-[#1e293b] border border-slate-600 focus-within:border-[#d97706] rounded-lg px-3.5 py-2.5 shadow-lg transition-colors">
@@ -434,8 +434,43 @@ export default function CaliperTerminal({
             </div>
           </div>
 
+          {/* Кассетная лента категорий (фиксированная позиция под поиском — не прыгает под курсором) */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            <button
+              type="button"
+              onClick={() => handleSelectCategory("all")}
+              className={`shrink-0 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
+                selectedCategory === "all"
+                  ? "bg-white text-[#0f172a] border-white font-semibold"
+                  : "bg-[#1e293b] text-slate-300 border-slate-700 hover:text-white"
+              }`}
+            >
+              Все группы ({stats.productsCount.toLocaleString("ru-RU")})
+            </button>
+            {categories.map((cat) => {
+              const active = selectedCategory === cat.slug;
+              return (
+                <button
+                  key={cat.slug}
+                  type="button"
+                  onClick={() => handleSelectCategory(cat.slug)}
+                  className={`shrink-0 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
+                    active
+                      ? "bg-white text-[#0f172a] border-white font-semibold"
+                      : "bg-[#1e293b] text-slate-300 border-slate-700 hover:text-white"
+                  }`}
+                >
+                  {cat.name}{" "}
+                  <span className="font-mono opacity-75">
+                    ({cat.productCount})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
           {/* Шкала Цифрового Штангенциркуля (Адаптивная под контекст) */}
-          <div className="rounded-lg bg-[#111827] border border-slate-700/80 p-3 space-y-2.5">
+          <div className="rounded-lg bg-[#111827] border border-slate-700/80 p-3 space-y-2.5 min-h-[168px]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-mono text-slate-300">
                 <span className="w-2 h-2 rounded-full bg-[#d97706]" />
@@ -625,46 +660,11 @@ export default function CaliperTerminal({
               </button>
             </div>
           </div>
-
-          {/* Кассетная лента категорий */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            <button
-              type="button"
-              onClick={() => handleSelectCategory("all")}
-              className={`shrink-0 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
-                selectedCategory === "all"
-                  ? "bg-white text-[#0f172a] border-white font-semibold"
-                  : "bg-[#1e293b] text-slate-300 border-slate-700 hover:text-white"
-              }`}
-            >
-              Все группы ({stats.productsCount.toLocaleString("ru-RU")})
-            </button>
-            {categories.map((cat) => {
-              const active = selectedCategory === cat.slug;
-              return (
-                <button
-                  key={cat.slug}
-                  type="button"
-                  onClick={() => handleSelectCategory(cat.slug)}
-                  className={`shrink-0 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
-                    active
-                      ? "bg-white text-[#0f172a] border-white font-semibold"
-                      : "bg-[#1e293b] text-slate-300 border-slate-700 hover:text-white"
-                  }`}
-                >
-                  {cat.name}{" "}
-                  <span className="font-mono opacity-75">
-                    ({cat.productCount})
-                  </span>
-                </button>
-              );
-            })}
-          </div>
         </div>
       </section>
 
       {/* 3. Основная рабочая область: Выдача + Чертеж/Аналоги + Паллета */}
-      <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1">
+      <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start flex-1 [overflow-anchor:none]">
         {/* Левая колонка: Таблица позиций или Шахматка размеров */}
         <div className="lg:col-span-8 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
