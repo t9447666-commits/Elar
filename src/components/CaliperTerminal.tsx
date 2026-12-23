@@ -469,183 +469,134 @@ export default function CaliperTerminal({
             })}
           </div>
 
-          {/* Шкала Цифрового Штангенциркуля (Адаптивная под контекст) */}
-          <div className="rounded-lg bg-[#111827] border border-slate-700/80 p-3 space-y-2.5 min-h-[168px]">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-mono text-slate-300">
-                <span className="w-2 h-2 rounded-full bg-[#d97706]" />
-                {contextProfile.title.toUpperCase()} · {contextProfile.diameterUnitLabel}
+          {/* Шкала Цифрового Штангенциркуля (Фиксированная симметричная панель — 0 прыжков) */}
+          <div className="rounded-lg bg-[#111827] border border-slate-700/80 p-3 flex flex-col justify-between gap-2 lg:h-[252px]">
+            {/* Полоса 1: Заголовок + Диаметры */}
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-mono text-slate-300">
+                  <span className="w-2 h-2 rounded-full bg-[#d97706]" />
+                  {contextProfile.title.toUpperCase()} · {contextProfile.diameterUnitLabel}
+                </div>
+                <div className="text-xs font-mono text-amber-400 tabular-nums">
+                  {selectedDiameter === "all"
+                    ? "ВСЕ ДИАМЕТРЫ"
+                    : `ФИКСАТОР: Ø ${selectedDiameter}`}
+                </div>
               </div>
-              <div className="text-xs font-mono text-amber-400 tabular-nums">
-                {selectedDiameter === "all"
-                  ? "ВСЕ ДИАМЕТРЫ"
-                  : `ФИКСАТОР: Ø ${selectedDiameter}`}
+
+              <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+                {displayedDiameters.map((d) => {
+                  const active = selectedDiameter === d;
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setSelectedDiameter(d)}
+                      className={`shrink-0 px-2.5 py-1 rounded font-mono text-xs transition-colors border ${
+                        active
+                          ? "bg-[#d97706] text-white border-amber-400 font-bold shadow"
+                          : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
+                      }`}
+                    >
+                      {d === "all" ? "ВСЕ" : d}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            <div className="flex items-center gap-1 overflow-x-auto pb-1">
-              {displayedDiameters.map((d) => {
-                const active = selectedDiameter === d;
-                return (
-                  <button
-                    key={d}
-                    type="button"
-                    onClick={() => setSelectedDiameter(d)}
-                    className={`shrink-0 px-2.5 py-1.5 rounded font-mono text-xs transition-all border ${
-                      active
-                        ? "bg-[#d97706] text-white border-amber-400 font-bold shadow"
-                        : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
-                    }`}
-                  >
-                    {d === "all" ? "ВСЕ" : d}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Тип / Стандарт: быстрые чипсы + ручной ввод стандарта */}
-            <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-mono text-slate-400 mr-1">
-                ТИП / СТАНДАРТ:
-              </span>
-              {contextProfile.subtypeChips.map((chip) => {
-                const active = selectedSubtypeId === chip.id;
-                return (
-                  <button
-                    key={chip.id}
-                    type="button"
-                    onClick={() =>
-                      setSelectedSubtypeId(active ? null : chip.id)
-                    }
-                    className={`px-2.5 py-1 rounded text-xs font-medium border transition-colors ${
-                      active
-                        ? "bg-[#1d4ed8] text-white border-blue-400"
-                        : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
-                    }`}
-                  >
-                    {chip.label}
-                  </button>
-                );
-              })}
+            {/* Полоса 2: Тип / Стандарт + ручной ввод */}
+            <div className="pt-1.5 border-t border-slate-800 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto min-w-0">
+                <span className="shrink-0 text-[11px] font-mono text-slate-400 mr-0.5">
+                  ТИП / СТАНДАРТ:
+                </span>
+                {contextProfile.subtypeChips.length > 0 ? (
+                  contextProfile.subtypeChips.map((chip) => {
+                    const active = selectedSubtypeId === chip.id;
+                    return (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        onClick={() =>
+                          setSelectedSubtypeId(active ? null : chip.id)
+                        }
+                        className={`shrink-0 px-2.5 py-1 rounded text-xs font-medium border transition-colors ${
+                          active
+                            ? "bg-[#1d4ed8] text-white border-blue-400"
+                            : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
+                        }`}
+                      >
+                        {chip.label}
+                      </button>
+                    );
+                  })
+                ) : (
+                  <span className="shrink-0 text-xs font-mono text-slate-500">
+                    Все стандарты DIN / ГОСТ / ISO
+                  </span>
+                )}
+              </div>
               <input
                 type="text"
                 value={customStandard}
                 onChange={(e) => setCustomStandard(e.target.value)}
-                placeholder="Ввести свой: DIN 933, ГОСТ..."
-                className="px-2.5 py-1 rounded text-xs font-mono bg-[#0f172a] text-white placeholder-slate-500 border border-slate-700 focus:border-amber-500 focus:outline-none w-48"
+                placeholder="Свой: DIN 933, ГОСТ..."
+                className="shrink-0 px-2.5 py-1 rounded text-xs font-mono bg-[#0f172a] text-white placeholder-slate-500 border border-slate-700 focus:border-amber-500 focus:outline-none w-44 sm:w-48"
               />
             </div>
 
-            {/* Класс прочности (для метрического крепежа) */}
-            {contextProfile.showStrengthClasses && (
-              <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-mono text-slate-400 mr-1">
+            {/* Полоса 3: Класс прочности + Высокопрочка */}
+            <div className="pt-1.5 border-t border-slate-800 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto min-w-0">
+                <span className="shrink-0 text-[11px] font-mono text-slate-400 mr-0.5">
                   КЛАСС ПРОЧНОСТИ:
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedStrengthClass("all")}
-                  className={`px-2 py-1 rounded font-mono text-xs border transition-colors ${
-                    selectedStrengthClass === "all"
-                      ? "bg-[#d97706] text-white border-amber-400 font-semibold"
-                      : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
-                  }`}
-                >
-                  Все
-                </button>
-                {STRENGTH_CLASS_OPTIONS.map((sc) => {
-                  const active = selectedStrengthClass === sc.value;
-                  return (
+                {contextProfile.showStrengthClasses ? (
+                  <>
                     <button
-                      key={sc.value}
                       type="button"
-                      onClick={() =>
-                        setSelectedStrengthClass(active ? "all" : sc.value)
-                      }
-                      className={`px-2.5 py-1 rounded font-mono text-xs border transition-colors ${
-                        active
-                          ? "bg-[#d97706] text-white border-amber-400 font-bold"
+                      onClick={() => setSelectedStrengthClass("all")}
+                      className={`shrink-0 px-2 py-1 rounded font-mono text-xs border transition-colors ${
+                        selectedStrengthClass === "all"
+                          ? "bg-[#d97706] text-white border-amber-400 font-semibold"
                           : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
                       }`}
                     >
-                      {sc.label}
+                      Все
                     </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Полоска покрытия / материала + Длина (диапазон или точный ввод в мм) + Высокопрочка */}
-            <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {contextProfile.showLength && (
-                  <>
-                    <span className="text-[11px] font-mono text-slate-400 mr-0.5">
-                      ДЛИНА:
-                    </span>
-                    {contextProfile.lengthPresets.map((lr) => {
-                      const active =
-                        !exactLengthInput.trim() && selectedLengthId === lr.id;
+                    {STRENGTH_CLASS_OPTIONS.map((sc) => {
+                      const active = selectedStrengthClass === sc.value;
                       return (
                         <button
-                          key={lr.id}
+                          key={sc.value}
                           type="button"
-                          onClick={() => {
-                            setExactLengthInput("");
-                            setSelectedLengthId(lr.id);
-                          }}
-                          className={`px-2 py-1 rounded font-mono text-xs border transition-colors ${
+                          onClick={() =>
+                            setSelectedStrengthClass(active ? "all" : sc.value)
+                          }
+                          className={`shrink-0 px-2.5 py-1 rounded font-mono text-xs border transition-colors ${
                             active
-                              ? "bg-blue-700 text-white border-blue-400"
+                              ? "bg-[#d97706] text-white border-amber-400 font-bold"
                               : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
                           }`}
                         >
-                          {lr.label}
+                          {sc.label}
                         </button>
                       );
                     })}
-                    <input
-                      type="number"
-                      min={1}
-                      max={6000}
-                      step="0.5"
-                      value={exactLengthInput}
-                      onChange={(e) => setExactLengthInput(e.target.value)}
-                      placeholder="Точно, мм"
-                      className="px-2 py-1 rounded font-mono text-xs bg-[#0f172a] text-white placeholder-slate-500 border border-slate-700 focus:border-blue-400 focus:outline-none w-24"
-                    />
-                    <span className="text-slate-700 mx-1">|</span>
                   </>
+                ) : (
+                  <span className="shrink-0 text-xs font-mono text-slate-500">
+                    Не применяется для этой группы
+                  </span>
                 )}
-
-                <span className="text-[11px] font-mono text-slate-400 mr-0.5">
-                  ПОКРЫТИЕ:
-                </span>
-                {contextProfile.finishChips.map((chip) => {
-                  const active = selectedFinishId === chip.id;
-                  return (
-                    <button
-                      key={chip.id}
-                      type="button"
-                      onClick={() =>
-                        setSelectedFinishId(active ? null : chip.id)
-                      }
-                      className={`px-2 py-1 rounded font-mono text-xs border transition-colors ${
-                        active
-                          ? "bg-emerald-700 text-white border-emerald-400"
-                          : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
-                      }`}
-                    >
-                      {chip.label}
-                    </button>
-                  );
-                })}
               </div>
 
               <button
                 type="button"
                 onClick={() => setHighStrengthOnly((v) => !v)}
-                className={`px-3 py-1 rounded font-mono text-xs border transition-colors flex items-center gap-1.5 ${
+                className={`shrink-0 px-3 py-1 rounded font-mono text-xs border transition-colors flex items-center gap-1.5 ${
                   highStrengthOnly
                     ? "bg-amber-600 text-white border-amber-400 font-semibold"
                     : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-amber-500/50"
@@ -658,6 +609,79 @@ export default function CaliperTerminal({
                 />
                 Высокопроч. (8.8–12.9, HV)
               </button>
+            </div>
+
+            {/* Полоса 4: Длина (пресеты + точный ввод) */}
+            <div className="pt-1.5 border-t border-slate-800 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto min-w-0">
+                <span className="shrink-0 text-[11px] font-mono text-slate-400 mr-0.5">
+                  ДЛИНА:
+                </span>
+                {contextProfile.showLength ? (
+                  contextProfile.lengthPresets.map((lr) => {
+                    const active =
+                      !exactLengthInput.trim() && selectedLengthId === lr.id;
+                    return (
+                      <button
+                        key={lr.id}
+                        type="button"
+                        onClick={() => {
+                          setExactLengthInput("");
+                          setSelectedLengthId(lr.id);
+                        }}
+                        className={`shrink-0 px-2 py-1 rounded font-mono text-xs border transition-colors ${
+                          active
+                            ? "bg-blue-700 text-white border-blue-400"
+                            : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
+                        }`}
+                      >
+                        {lr.label}
+                      </button>
+                    );
+                  })
+                ) : (
+                  <span className="shrink-0 text-xs font-mono text-slate-500">
+                    Безразмерная группа (только диаметр Ø)
+                  </span>
+                )}
+              </div>
+              <input
+                type="number"
+                min={1}
+                max={6000}
+                step="0.5"
+                disabled={!contextProfile.showLength}
+                value={exactLengthInput}
+                onChange={(e) => setExactLengthInput(e.target.value)}
+                placeholder={contextProfile.showLength ? "Точно, мм" : "— мм"}
+                className="shrink-0 px-2 py-1 rounded font-mono text-xs bg-[#0f172a] text-white placeholder-slate-500 border border-slate-700 focus:border-blue-400 focus:outline-none w-28 disabled:opacity-40"
+              />
+            </div>
+
+            {/* Полоса 5: Покрытие / Сталь */}
+            <div className="pt-1.5 border-t border-slate-800 flex items-center gap-1.5 overflow-x-auto">
+              <span className="shrink-0 text-[11px] font-mono text-slate-400 mr-0.5">
+                ПОКРЫТИЕ:
+              </span>
+              {contextProfile.finishChips.map((chip) => {
+                const active = selectedFinishId === chip.id;
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() =>
+                      setSelectedFinishId(active ? null : chip.id)
+                    }
+                    className={`shrink-0 px-2 py-1 rounded font-mono text-xs border transition-colors ${
+                      active
+                        ? "bg-emerald-700 text-white border-emerald-400"
+                        : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
+                    }`}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
