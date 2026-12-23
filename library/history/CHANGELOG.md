@@ -1,5 +1,10 @@
 # Летопись версий проекта ELAR (`elar.group`)
 
+## [1.2.6] — 2026-12-23 (Плавность переключения фильтров и точный подбор чертежей)
+### Сделано:
+- В [blueprint-map.ts](file:///Users/das/Projects/ELAR/src/lib/media/blueprint-map.ts) и [public-queries.ts](file:///Users/das/Projects/ELAR/src/lib/db/public-queries.ts) приоритет подбора чертежа и JPG-рендера перенесен на точное наименование изделия (`r.name`) перед названием категории, чтобы изделия из общих разделов («Высокопрочный крепеж», «Рым-болты» и др.) всегда получали свой реальный чертеж.
+- В [CaliperTerminal.tsx](file:///Users/das/Projects/ELAR/src/components/CaliperTerminal.tsx) убрана задержка 220мс при кликах по вкладкам и фильтрам (оставлена 180мс только для текстового ввода), зафиксирован контейнер чертежа `aspect-[4/3]`, добавлен мгновенный сброс старой схемы при смене категории и плавный переход `transition-opacity`.
+
 ## [1.2.5] — 2026-12-23 (Персональная ссылка мессенджера MAX)
 ### Сделано:
 - В [requisites.ts](file:///Users/das/Projects/ELAR/src/lib/company/requisites.ts) и [.env.example](file:///Users/das/Projects/ELAR/.env.example) ссылка MAX обновлена с общей `https://max.ru` на персональный профиль менеджера (извлечен из QR-кода).

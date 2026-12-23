@@ -118,13 +118,20 @@ export default function CaliperTerminal({
     setSelectedStrengthClass("all");
     setSelectedSubtypeId(null);
     setSelectedFinishId(null);
+    setActiveAnalogTarget(slug === "all" ? (initialProducts[0] ?? null) : null);
   }
 
-  // Запрос к супер-поисковику с дебаунсом
+  // Запрос к супер-поисковику (мгновенно для кликов по фильтрам, 180мс для ручного ввода)
   useEffect(() => {
     if (!hasFilters) {
       return;
     }
+
+    const isTextTyping =
+      query.trim().length > 0 ||
+      customStandard.trim().length > 0 ||
+      exactLengthInput.trim().length > 0;
+    const delayMs = isTextTyping ? 180 : 0;
 
     const controller = new AbortController();
     const timer = setTimeout(async () => {
@@ -170,9 +177,7 @@ export default function CaliperTerminal({
         };
         if (data.products) {
           setFilteredProducts(data.products);
-          if (data.products[0]) {
-            setActiveAnalogTarget(data.products[0]);
-          }
+          setActiveAnalogTarget(data.products[0] ?? null);
         }
         if (Array.isArray(data.availableDiameters)) {
           setDynamicDiameters(
@@ -187,7 +192,7 @@ export default function CaliperTerminal({
       } finally {
         setLoading(false);
       }
-    }, 220);
+    }, delayMs);
 
     return () => {
       clearTimeout(timer);
@@ -720,7 +725,11 @@ export default function CaliperTerminal({
               onSelectForAnalogs={loadAnalogsFor}
             />
           ) : (
-          <div className="space-y-2.5">
+          <div
+            className={`space-y-2.5 transition-opacity duration-150 ${
+              loading ? "opacity-60" : "opacity-100"
+            }`}
+          >
             {products.length === 0 ? (
               <div className="rounded-lg bg-white border border-[#e2e8f0] p-8 text-center">
                 <div className="text-sm font-semibold text-[#0f172a]">
@@ -1020,12 +1029,16 @@ export default function CaliperTerminal({
               <div className="text-xs font-mono text-slate-400 uppercase">
                 Инженерная схема & Аналоги
               </div>
-              <div className="rounded-lg overflow-hidden border border-slate-700 bg-[#0f172a]">
+              <div className="rounded-lg overflow-hidden border border-slate-700 bg-[#0f172a] aspect-[4/3] flex items-center justify-center">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={activeBlueprint}
-                  alt="Чертеж крепежа ELAR.GROUP"
-                  className="w-full h-auto block"
+                  alt={
+                    activeAnalogTarget
+                      ? `Чертеж: ${activeAnalogTarget.name}`
+                      : "Чертеж крепежа ELAR.GROUP"
+                  }
+                  className="w-full h-full object-contain block transition-opacity duration-150"
                 />
               </div>
 
