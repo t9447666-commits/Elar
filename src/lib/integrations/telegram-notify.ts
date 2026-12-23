@@ -1,7 +1,5 @@
-import dns from "node:dns";
 import type { InnScoringResult } from "./inn-scoring";
-
-dns.setDefaultResultOrder("ipv4first");
+import { telegramApiRequest } from "./telegram-transport";
 
 export interface OrderTelegramNotificationItem {
   sku: string;
@@ -157,20 +155,17 @@ export async function notifyOrderToTelegramGroup(
 
   const text = formatOrderTelegramMessage(payload);
   try {
-    const res = await fetch(
-      `https://api.telegram.org/bot${token}/sendMessage`,
+    await telegramApiRequest(
+      token,
+      "sendMessage",
       {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: chatId,
-          text,
-          disable_web_page_preview: true,
-        }),
-        signal: AbortSignal.timeout(8000),
-      }
+        chat_id: chatId,
+        text,
+        disable_web_page_preview: true,
+      },
+      10000
     );
-    return res.ok;
+    return true;
   } catch {
     return false;
   }

@@ -1,5 +1,9 @@
 # Летопись версий проекта ELAR (`elar.group`)
 
+## [1.2.1] — 2026-12-23 (Фикс SOCKS5-транспорта Telegram для сервера РФ)
+### Сделано:
+- Добавлен пакет `socks-proxy-agent` и единый транспорт [telegram-transport.ts](file:///Users/das/Projects/ELAR/src/lib/integrations/telegram-transport.ts) для `2FA`, уведомлений о заказах и polling-бота через `TELEGRAM_SOCKS5_PROXY` (исключает `ETIMEDOUT` на сервере РФ).
+
 ## [1.2.0] — 2026-12-23 (Шаги 8.1–8.3: Закрытие всех блокеров преддеплойного аудита)
 ### Сделано:
 - Создана страница политики 152-ФЗ РФ [privacy/page.tsx](file:///Users/das/Projects/ELAR/src/app/privacy/page.tsx) (`/privacy`) и добавлена ссылка в [CheckoutModal.tsx](file:///Users/das/Projects/ELAR/src/components/CheckoutModal.tsx) и подвал витрины.

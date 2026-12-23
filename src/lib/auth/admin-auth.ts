@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
+import { telegramApiRequest } from "@/lib/integrations/telegram-transport";
 import { getRuntimeSessionSecret } from "@/lib/security/shield";
 
 export type AdminRole = "OWNER" | "MANAGER";
@@ -109,23 +110,20 @@ export async function issueTwoFactorChallenge(role: AdminRole): Promise<{
     throw new Error("TELEGRAM_2FA_NOT_CONFIGURED");
   }
 
-  // Реальная отправка в закрытую группу Telegram (в продакшне код никогда не отдается в браузер)
-  const res = await fetch(
-    `https://api.telegram.org/bot${botToken}/sendMessage`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+  // Реальная отправка в закрытую группу Telegram через SOCKS5 (в продакшне код никогда не отдается в браузер)
+  try {
+    await telegramApiRequest(
+      botToken,
+      "sendMessage",
+      {
         chat_id: chatId,
         text: `🔐 Код входа в Админку ELAR.GROUP (${role}): ${code}\nДействителен 5 минут.`,
-      }),
-      signal: AbortSignal.timeout(8000),
-    }
-  );
-
-  if (!res.ok) {
+      },
+      10000
+    );
+  } catch (err) {
     pendingOtps.delete(challengeId);
-    throw new Error(`TG_HTTP_${res.status}`);
+    throw err;
   }
 
   return {

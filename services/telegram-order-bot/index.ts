@@ -13,6 +13,10 @@ import {
 } from "../../src/lib/integrations/inn-scoring";
 import { notifyOrderToTelegramGroup } from "../../src/lib/integrations/telegram-notify";
 import {
+  telegramApiRequest,
+  telegramDownloadText,
+} from "../../src/lib/integrations/telegram-transport";
+import {
   matchSpecificationText,
   type SpecMatchSummary,
 } from "../../src/lib/matcher/spec-matcher";
@@ -77,16 +81,8 @@ interface ChatDraft {
 const chatStates = new Map<number, ChatDraft>();
 
 async function tgCall<T>(method: string, body: Record<string, unknown>): Promise<T> {
-  const res = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const json = (await res.json()) as { ok: boolean; result: T; description?: string };
-  if (!json.ok) {
-    throw new Error(`TG_API_${method}: ${json.description || "unknown"}`);
-  }
-  return json.result;
+  if (!TOKEN) throw new Error("TELEGRAM_TOKEN_MISSING");
+  return telegramApiRequest<T>(TOKEN, method, body, 35000);
 }
 
 async function sendText(chatId: number, text: string) {
@@ -98,15 +94,12 @@ async function sendText(chatId: number, text: string) {
 }
 
 async function downloadDocumentText(fileId: string): Promise<string> {
+  if (!TOKEN) return "";
   const fileInfo = await tgCall<{ file_path?: string }>("getFile", {
     file_id: fileId,
   });
   if (!fileInfo.file_path) return "";
-  const res = await fetch(
-    `https://api.telegram.org/file/bot${TOKEN}/${fileInfo.file_path}`
-  );
-  if (!res.ok) return "";
-  return await res.text();
+  return telegramDownloadText(TOKEN, fileInfo.file_path);
 }
 
 function saveTelegramOrder(

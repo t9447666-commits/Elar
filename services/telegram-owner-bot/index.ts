@@ -1,5 +1,6 @@
 import { closeDb, getDb } from "../../src/lib/db";
 import { initializeSchema } from "../../src/lib/db/schema";
+import { telegramApiRequest } from "../../src/lib/integrations/telegram-transport";
 import { runSafetyKillswitchAudit } from "../../src/lib/pricing/price-engine";
 
 const TOKEN = process.env.TELEGRAM_OWNER_BOT_TOKEN?.trim();
@@ -26,16 +27,8 @@ export type TgCallFn = <T>(
 ) => Promise<T>;
 
 async function tgCall<T>(method: string, body: Record<string, unknown>): Promise<T> {
-  const res = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const json = (await res.json()) as { ok: boolean; result: T; description?: string };
-  if (!json.ok) {
-    throw new Error(`TG_OWNER_${method}: ${json.description || "unknown"}`);
-  }
-  return json.result;
+  if (!TOKEN) throw new Error("TELEGRAM_OWNER_TOKEN_MISSING");
+  return telegramApiRequest<T>(TOKEN, method, body, 35000);
 }
 
 function getEmergencyStopState(): boolean {
