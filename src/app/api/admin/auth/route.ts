@@ -59,11 +59,14 @@ export async function POST(request: NextRequest) {
       }
 
       const token = signAdminSessionToken(verification.role);
+      const forwardedProto = request.headers.get("x-forwarded-proto");
+      const isHttps =
+        forwardedProto === "https" || request.nextUrl.protocol === "https:";
       const res = NextResponse.json({ ok: true, role: verification.role });
       res.cookies.set(ADMIN_SESSION_COOKIE, token, {
         httpOnly: true,
         sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
+        secure: isHttps,
         path: "/",
         maxAge: 12 * 60 * 60,
       });

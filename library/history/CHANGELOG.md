@@ -1,5 +1,9 @@
 # Летопись версий проекта ELAR (`elar.group`)
 
+## [1.2.3] — 2026-12-23 (Фикс работы фильтров и /admin по HTTP в локальной сети до SSL)
+### Сделано:
+- В [proxy.ts](file:///Users/das/Projects/ELAR/src/proxy.ts) и [api/admin/auth/route.ts](file:///Users/das/Projects/ELAR/src/app/api/admin/auth/route.ts) флаг `secure` для cookies `elar_shield` и `elar_admin_session` переведен с жесткого `NODE_ENV === "production"` на определение реального протокола (`x-forwarded-proto === "https"` или `https:`). Теперь фильтры, поиск и админка работают в офисной локальной сети по HTTP и автоматически включат `Secure` при переходе на HTTPS.
+
 ## [1.2.2] — 2026-12-23 (Подключение SMTP-почты для уведомлений и КП)
 ### Сделано:
 - Установлен `nodemailer` и создан модуль [smtp-mailer.ts](file:///Users/das/Projects/ELAR/src/lib/integrations/smtp-mailer.ts).

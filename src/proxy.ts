@@ -18,10 +18,13 @@ export function proxy(request: NextRequest) {
   ) {
     const ua = request.headers.get("user-agent") || "";
     const ticket = createShieldTicket(ua);
+    const forwardedProto = request.headers.get("x-forwarded-proto");
+    const isHttps =
+      forwardedProto === "https" || request.nextUrl.protocol === "https:";
     response.cookies.set(SHIELD_COOKIE_NAME, ticket, {
       httpOnly: true,
       sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
+      secure: isHttps,
       path: "/",
       maxAge: 30 * 60,
     });
