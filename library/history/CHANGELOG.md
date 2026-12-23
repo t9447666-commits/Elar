@@ -1,5 +1,18 @@
 # Летопись версий проекта ELAR (`elar.group`)
 
+## [1.0.9] — 2026-12-23 (Шаг 7.7: Очистка 1080 замороженных позиций и расширенный ИНН-скоринг в Telegram)
+### Сделано:
+- Из таблицы `products` удалены `1 080` непрофильных позиций, ранее отсеченных канонизатором и вызывавших ложные алерты в пульте владельца (`is_frozen = 0` в базе).
+- Создан общий модуль [telegram-notify.ts](file:///Users/das/Projects/ELAR/src/lib/integrations/telegram-notify.ts) и подключен в [services/telegram-order-bot/index.ts](file:///Users/das/Projects/ELAR/services/telegram-order-bot/index.ts) + [api/orders/route.ts](file:///Users/das/Projects/ELAR/src/app/api/orders/route.ts): при любом заказе (с сайта или из Telegram) в группу команды отправляется полная карточка клиента (наименование, ЮЛ/ИП, ИНН/КПП/ОГРН, адрес, контакт `@username` и телефон), детальный скоринг (светофор 🟢/🟡/🔴, статус ЕГРЮЛ, дата регистрации, уставный капитал, факторы риска) и состав заказа (с пометкой Склад ЭЛАР / Закупка).
+- В боте добавлен шаг ручного ввода организации (`WAIT_COMPANY`), если ключ `DADATA_API_KEY` еще не задан, и включен `dns.setDefaultResultOrder("ipv4first")` для стабильного long-polling.
+
+## [1.0.8] — 2026-12-23 (Шаг 7.6: Подключение живого Telegram-бота @ELAR_service_bot для 2FA и заказов)
+### Сделано:
+- В локальный `.env` (вне Git) подключены токен `@ELAR_service_bot`, `TELEGRAM_ADMIN_CHAT_ID=-1006074798404` и включен реальный режим 2FA (`TELEGRAM_2FA_STUB=false`).
+- В [messengers.ts](file:///Users/das/Projects/ELAR/src/lib/integrations/messengers.ts) и [.env.example](file:///Users/das/Projects/ELAR/.env.example) ссылка на Telegram-бот обновлена на `https://t.me/ELAR_service_bot`.
+- В [admin-auth.ts](file:///Users/das/Projects/ELAR/src/lib/auth/admin-auth.ts) убрана передача строки прокси в текстовых ответах 2FA.
+- В [services/telegram-order-bot/index.ts](file:///Users/das/Projects/ELAR/services/telegram-order-bot/index.ts) и [services/telegram-owner-bot/index.ts](file:///Users/das/Projects/ELAR/services/telegram-owner-bot/index.ts) объединена работа единого бота `@ELAR_service_bot`: в личке — прием оптовых заказов от 30 000 ₽ с ИНН-скорингом, в закрытой группе команды — пульт владельца (`/status`, `/stop`, `/resume`, аудит 10%/20%) и уведомления о заказах/2FA.
+
 ## [1.0.7] — 2026-12-22 (Шаг 7.5: Правки менеджера Лерчика по фильтрам, покрытиям HDG/YZN и прокси Telegram)
 ### Сделано:
 - В локальный `.env` (вне Git) сохранен SOCKS5-прокси `TELEGRAM_SOCKS5_PROXY` для стабильной работы Telegram-ботов.

@@ -35,7 +35,7 @@ export function getMessengerLinks(messageText: string) {
   const encoded = encodeURIComponent(messageText);
 
   const tgBase =
-    process.env.NEXT_PUBLIC_TELEGRAM_ORDER_BOT_URL || "https://t.me/elar_group_bot";
+    process.env.NEXT_PUBLIC_TELEGRAM_ORDER_BOT_URL || "https://t.me/ELAR_service_bot";
   const waBase =
     process.env.NEXT_PUBLIC_WHATSAPP_URL || "https://wa.me/78005506442";
   const maxBase =

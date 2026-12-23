@@ -5,20 +5,25 @@ import { runSafetyKillswitchAudit } from "../../src/lib/pricing/price-engine";
 const TOKEN = process.env.TELEGRAM_OWNER_BOT_TOKEN?.trim();
 const ADMIN_CHAT_ID = process.env.TELEGRAM_ADMIN_CHAT_ID?.trim();
 
-interface TgCallbackQuery {
+export interface TgCallbackQuery {
   id: string;
   data?: string;
   message?: { chat: { id: number }; message_id: number };
 }
 
-interface TgUpdate {
+export interface TgOwnerUpdate {
   update_id: number;
   message?: {
-    chat: { id: number };
+    chat: { id: number; type?: string };
     text?: string;
   };
   callback_query?: TgCallbackQuery;
 }
+
+export type TgCallFn = <T>(
+  method: string,
+  body: Record<string, unknown>
+) => Promise<T>;
 
 async function tgCall<T>(method: string, body: Record<string, unknown>): Promise<T> {
   const res = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
@@ -110,7 +115,10 @@ function buildStatusText(): string {
   ].join("\n");
 }
 
-async function sendFrozenAlertCards(chatId: number) {
+async function sendFrozenAlertCards(
+  chatId: number,
+  callApi: TgCallFn = tgCall
+) {
   const db = getDb();
   const frozen = db
     .prepare(
@@ -129,7 +137,7 @@ async function sendFrozenAlertCards(chatId: number) {
   }>;
 
   if (frozen.length === 0) {
-    await tgCall("sendMessage", {
+    await callApi("sendMessage", {
       chat_id: chatId,
       text: "🟢 Замороженных позиций (≥ 20% убытка) сейчас нет.",
     });
@@ -137,7 +145,7 @@ async function sendFrozenAlertCards(chatId: number) {
   }
 
   for (const item of frozen) {
-    await tgCall("sendMessage", {
+    await callApi("sendMessage", {
       chat_id: chatId,
       text: `⚠️ АВТО-РУБИЛЬНИК (≥20%)\n#${item.sku} ${item.name}\nЦена витрины: ${item.price} ₽\nПричина: ${item.reason || "Превышен порог убытка"}`,
       reply_markup: {
@@ -158,42 +166,61 @@ async function sendFrozenAlertCards(chatId: number) {
   }
 }
 
-async function handleUpdate(upd: TgUpdate) {
+export async function handleOwnerUpdate(
+  upd: TgOwnerUpdate,
+  adminChatId: string | undefined = ADMIN_CHAT_ID,
+  callApi: TgCallFn = tgCall
+): Promise<boolean> {
   if (upd.message) {
     const chatId = upd.message.chat.id;
-    if (ADMIN_CHAT_ID && String(chatId) !== ADMIN_CHAT_ID) {
-      await tgCall("sendMessage", {
+    if (adminChatId && String(chatId) !== adminChatId) {
+      await callApi("sendMessage", {
         chat_id: chatId,
         text: "⛔ Доступ разрешен только владельцу в закрытом контуре.",
       });
-      return;
+      return true;
     }
 
-    await tgCall("sendMessage", {
+    const txt = (upd.message.text || "").trim().toLowerCase();
+    // В общей рабочей группе реагируем только на явные команды пульта ЭЛАР, чтобы не мешать переписке
+    if (
+      upd.message.chat.type !== "private" &&
+      !/^\/(?:start|owner|status|audit|stop|resume|elar)\b/i.test(txt)
+    ) {
+      return false;
+    }
+
+    if (txt.startsWith("/stop")) {
+      setEmergencyStopState(true);
+    } else if (txt.startsWith("/resume")) {
+      setEmergencyStopState(false);
+    }
+
+    await callApi("sendMessage", {
       chat_id: chatId,
       text: buildStatusText(),
       reply_markup: buildMainMenuKeyboard(),
     });
-    return;
+    return true;
   }
 
   if (upd.callback_query) {
     const cb = upd.callback_query;
     const chatId = cb.message?.chat.id;
-    if (!chatId || (ADMIN_CHAT_ID && String(chatId) !== ADMIN_CHAT_ID)) {
-      await tgCall("answerCallbackQuery", {
+    if (!chatId || (adminChatId && String(chatId) !== adminChatId)) {
+      await callApi("answerCallbackQuery", {
         callback_query_id: cb.id,
         text: "Нет доступа",
       });
-      return;
+      return true;
     }
 
     const data = cb.data || "";
     const db = getDb();
 
     if (data === "status") {
-      await tgCall("answerCallbackQuery", { callback_query_id: cb.id });
-      await tgCall("sendMessage", {
+      await callApi("answerCallbackQuery", { callback_query_id: cb.id });
+      await callApi("sendMessage", {
         chat_id: chatId,
         text: buildStatusText(),
         reply_markup: buildMainMenuKeyboard(),
@@ -201,23 +228,23 @@ async function handleUpdate(upd: TgUpdate) {
     } else if (data === "toggle_emergency") {
       const next = !getEmergencyStopState();
       setEmergencyStopState(next);
-      await tgCall("answerCallbackQuery", {
+      await callApi("answerCallbackQuery", {
         callback_query_id: cb.id,
         text: next ? "🛑 EMERGENCY_STOP включен" : "🟢 EMERGENCY_STOP снят",
       });
-      await tgCall("sendMessage", {
+      await callApi("sendMessage", {
         chat_id: chatId,
         text: buildStatusText(),
         reply_markup: buildMainMenuKeyboard(),
       });
     } else if (data === "run_audit") {
       const report = runSafetyKillswitchAudit();
-      await tgCall("answerCallbackQuery", { callback_query_id: cb.id });
-      await tgCall("sendMessage", {
+      await callApi("answerCallbackQuery", { callback_query_id: cb.id });
+      await callApi("sendMessage", {
         chat_id: chatId,
         text: `🛡️ Аудит предохранителей завершен:\nПроверено: ${report.checkedProducts}\nАлярмов (>10%): ${report.alarms10Count}\nЗаморожено (≥20%): ${report.frozen20Count}`,
       });
-      await sendFrozenAlertCards(chatId);
+      await sendFrozenAlertCards(chatId, callApi);
     } else if (data.startsWith("unfreeze:")) {
       const prodId = Number.parseInt(data.slice("unfreeze:".length), 10);
       if (Number.isFinite(prodId)) {
@@ -225,27 +252,37 @@ async function handleUpdate(upd: TgUpdate) {
           "UPDATE products SET is_frozen = 0, freeze_reason = NULL, updated_at = datetime('now') WHERE id = ?"
         ).run(prodId);
       }
-      await tgCall("answerCallbackQuery", {
+      await callApi("answerCallbackQuery", {
         callback_query_id: cb.id,
         text: "✅ Позиция разморожена",
       });
-      await tgCall("sendMessage", {
+      await callApi("sendMessage", {
         chat_id: chatId,
         text: `✅ Позиция ID=${prodId} разморожена по решению владельца.`,
       });
     } else if (data.startsWith("keep_frozen:")) {
-      await tgCall("answerCallbackQuery", {
+      await callApi("answerCallbackQuery", {
         callback_query_id: cb.id,
         text: "🔒 Оставлено на паузе",
       });
     }
+    return true;
   }
+
+  return false;
 }
 
 async function main() {
   if (!TOKEN) {
     console.log(
       "⚠️ TELEGRAM_OWNER_BOT_TOKEN не задан в .env — пульт владельца ожидает настройки токена и SOCKS5 прокси."
+    );
+    return;
+  }
+
+  if (TOKEN === process.env.TELEGRAM_ORDER_BOT_TOKEN?.trim()) {
+    console.log(
+      "ℹ️ Используется единый бот для заказов и пульта владельца — запускайте `npm run bot:orders`."
     );
     return;
   }
@@ -263,13 +300,13 @@ async function main() {
 
   while (true) {
     try {
-      const updates = await tgCall<TgUpdate[]>("getUpdates", {
+      const updates = await tgCall<TgOwnerUpdate[]>("getUpdates", {
         offset,
         timeout: 25,
       });
       for (const u of updates) {
         offset = u.update_id + 1;
-        await handleUpdate(u);
+        await handleOwnerUpdate(u, ADMIN_CHAT_ID, tgCall);
       }
     } catch (err) {
       console.error("Ошибка Telegram Owner Bot:", err);
@@ -278,7 +315,9 @@ async function main() {
   }
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
+}

@@ -99,7 +99,7 @@ export async function issueTwoFactorChallenge(role: AdminRole): Promise<{
       stubMode: true,
       devCodePreview: code,
       deliveryNote: socksProxy
-        ? `Заглушка 2FA активна (SOCKS5 ${socksProxy} будет подключен при переводе TELEGRAM_2FA_STUB=false)`
+        ? "Заглушка 2FA активна (SOCKS5-прокси настроен в .env)"
         : "Заглушка 2FA активна (до настройки Telegram-бота и SOCKS5 прокси)",
     };
   }

@@ -1,3 +1,9 @@
+import dns from "node:dns";
+import fs from "node:fs";
+import path from "node:path";
+
+dns.setDefaultResultOrder("ipv4first");
+
 import { closeDb, getDb } from "../../src/lib/db";
 import { initializeSchema } from "../../src/lib/db/schema";
 import { lookupCompanyByInn, validateRussianInn } from "../../src/lib/integrations/dadata";
@@ -5,12 +11,35 @@ import {
   createOrderQuoteToken,
   runAndCacheInnScoring,
 } from "../../src/lib/integrations/inn-scoring";
+import { notifyOrderToTelegramGroup } from "../../src/lib/integrations/telegram-notify";
 import {
   matchSpecificationText,
   type SpecMatchSummary,
 } from "../../src/lib/matcher/spec-matcher";
+import {
+  handleOwnerUpdate,
+  type TgCallbackQuery,
+} from "../telegram-owner-bot/index";
+
+function loadLocalEnv(): void {
+  const envPath = path.join(process.cwd(), ".env");
+  if (!fs.existsSync(envPath)) return;
+  for (const line of fs.readFileSync(envPath, "utf-8").split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eqIdx = trimmed.indexOf("=");
+    if (eqIdx <= 0) continue;
+    const key = trimmed.slice(0, eqIdx).trim();
+    const val = trimmed.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, "");
+    if (!process.env[key]) {
+      process.env[key] = val;
+    }
+  }
+}
+loadLocalEnv();
 
 const TOKEN = process.env.TELEGRAM_ORDER_BOT_TOKEN?.trim();
+const ADMIN_CHAT_ID = process.env.TELEGRAM_ADMIN_CHAT_ID?.trim();
 const MIN_ORDER_RUB = 30000;
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://elar.group").replace(
   /\/$/,
@@ -21,7 +50,8 @@ interface TgUpdate {
   update_id: number;
   message?: {
     message_id: number;
-    chat: { id: number; first_name?: string };
+    chat: { id: number; type?: string; first_name?: string; username?: string };
+    from?: { first_name?: string; last_name?: string; username?: string };
     text?: string;
     document?: {
       file_id: string;
@@ -29,13 +59,19 @@ interface TgUpdate {
       file_size?: number;
     };
   };
+  callback_query?: TgCallbackQuery;
 }
 
 interface ChatDraft {
-  step: "WAIT_SPEC" | "WAIT_INN" | "WAIT_PHONE";
+  step: "WAIT_SPEC" | "WAIT_INN" | "WAIT_COMPANY" | "WAIT_PHONE";
   summary?: SpecMatchSummary;
   inn?: string;
+  entityType?: "UL" | "IP";
   companyName?: string;
+  kpp?: string | null;
+  ogrn?: string | null;
+  address?: string | null;
+  contactName?: string | null;
 }
 
 const chatStates = new Map<number, ChatDraft>();
@@ -76,7 +112,19 @@ async function downloadDocumentText(fileId: string): Promise<string> {
 function saveTelegramOrder(
   draft: ChatDraft,
   phone: string
-): { orderNumber: string; quoteUrl: string; totalRub: number } {
+): {
+  orderId: number;
+  orderNumber: string;
+  quoteUrl: string;
+  totalRub: number;
+  items: Array<{
+    sku: string;
+    name: string;
+    qty: number;
+    lineTotalRub: number;
+    sourceDecision: string;
+  }>;
+} {
   const db = getDb();
   const summary = draft.summary!;
   const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, "");
@@ -90,10 +138,10 @@ function saveTelegramOrder(
   const insertOrder = db.prepare(`
     INSERT INTO orders (
       order_number, channel, customer_inn, customer_name,
-      contact_phone, total_rub, total_weight_kg, status
+      contact_name, contact_phone, total_rub, total_weight_kg, status
     ) VALUES (
       @orderNumber, 'TELEGRAM', @inn, @companyName,
-      @phone, @totalRub, @totalWeightKg, 'NEW'
+      @contactName, @phone, @totalRub, @totalWeightKg, 'NEW'
     )
     RETURNING id
   `);
@@ -108,11 +156,20 @@ function saveTelegramOrder(
     )
   `);
 
+  const savedItems: Array<{
+    sku: string;
+    name: string;
+    qty: number;
+    lineTotalRub: number;
+    sourceDecision: string;
+  }> = [];
+
   const tx = db.transaction(() => {
     const row = insertOrder.get({
       orderNumber,
       inn: draft.inn!,
       companyName: draft.companyName || `ИНН ${draft.inn}`,
+      contactName: draft.contactName || null,
       phone,
       totalRub: summary.totalRub,
       totalWeightKg: summary.totalWeightKg,
@@ -127,6 +184,7 @@ function saveTelegramOrder(
         ? (findStock.get(prodRow.id) as { qty: number | null } | undefined)
         : undefined;
       const onOwn = (stockRow?.qty ?? 0) > 0;
+      const sourceDecision = onOwn ? "OWN_WAREHOUSE" : "COMPETITOR_BUYOUT";
 
       insertItem.run({
         orderId: row.id,
@@ -136,24 +194,52 @@ function saveTelegramOrder(
         qty: item.recommendedPacks,
         unitPriceRub: item.matchedProduct.pricePerPackRub,
         lineTotalRub: item.lineTotalRub,
-        sourceDecision: onOwn ? "OWN_WAREHOUSE" : "COMPETITOR_BUYOUT",
+        sourceDecision,
+      });
+
+      savedItems.push({
+        sku: item.matchedProduct.sku,
+        name: item.matchedProduct.name,
+        qty: item.recommendedPacks,
+        lineTotalRub: item.lineTotalRub,
+        sourceDecision,
       });
     }
+    return row.id;
   });
-  tx();
+  const orderId = tx();
 
   const token = createOrderQuoteToken(orderNumber);
   return {
+    orderId,
     orderNumber,
     quoteUrl: `${SITE_URL}/orders/${orderNumber}/quote?token=${token}`,
     totalRub: summary.totalRub,
+    items: savedItems,
   };
 }
 
 async function handleUpdate(upd: TgUpdate) {
+  // 1. Callback-кнопки и команды внутри закрытой группы команды -> Пульт владельца
+  if (upd.callback_query) {
+    await handleOwnerUpdate(upd, ADMIN_CHAT_ID, tgCall);
+    return;
+  }
+
   const msg = upd.message;
   if (!msg) return;
   const chatId = msg.chat.id;
+
+  if (ADMIN_CHAT_ID && String(chatId) === ADMIN_CHAT_ID) {
+    await handleOwnerUpdate(upd, ADMIN_CHAT_ID, tgCall);
+    return;
+  }
+
+  // В сторонних группах (не ADMIN_CHAT_ID) не работаем — прием заказов только в ЛС
+  if (msg.chat.type && msg.chat.type !== "private") {
+    return;
+  }
+
   const text = (msg.text || "").trim();
 
   if (text === "/start" || text === "/help") {
@@ -248,24 +334,68 @@ async function handleUpdate(upd: TgUpdate) {
 
   if (state.step === "WAIT_INN") {
     const check = validateRussianInn(text);
-    if (!check.valid) {
+    if (!check.valid || !check.entityType) {
       await sendText(
         chatId,
         "Некорректный ИНН. Введите 10 цифр (ЮЛ) или 12 цифр (ИП):"
       );
       return;
     }
+    const tgUserLabel = [
+      msg.from?.first_name,
+      msg.from?.last_name,
+      msg.from?.username ? `@${msg.from.username}` : null,
+    ]
+      .filter(Boolean)
+      .join(" ");
     const company = await lookupCompanyByInn(check.inn);
-    const companyName = company?.name || `ИНН ${check.inn}`;
+
+    if (company?.name) {
+      chatStates.set(chatId, {
+        ...state,
+        step: "WAIT_PHONE",
+        inn: check.inn,
+        entityType: check.entityType,
+        companyName: company.name,
+        kpp: company.kpp,
+        ogrn: company.ogrn,
+        address: company.address,
+        contactName: tgUserLabel || null,
+      });
+      await sendText(
+        chatId,
+        `Организация: ${company.name}\nВведите контактный телефон для связи и отправки счета:`
+      );
+      return;
+    }
+
     chatStates.set(chatId, {
       ...state,
-      step: "WAIT_PHONE",
+      step: "WAIT_COMPANY",
       inn: check.inn,
-      companyName,
+      entityType: check.entityType,
+      contactName: tgUserLabel || null,
     });
     await sendText(
       chatId,
-      `Организация: ${companyName}\nВведите контактный телефон для связи и отправки счета:`
+      "ИНН принят. Укажите наименование вашей организации (например, ООО «Вектор» или ИП Иванов И.И.):"
+    );
+    return;
+  }
+
+  if (state.step === "WAIT_COMPANY") {
+    if (text.length < 3) {
+      await sendText(chatId, "Введите полное или краткое название вашей организации / ИП:");
+      return;
+    }
+    chatStates.set(chatId, {
+      ...state,
+      step: "WAIT_PHONE",
+      companyName: text,
+    });
+    await sendText(
+      chatId,
+      `Организация: ${text}\nВведите контактный телефон для связи и отправки счета:`
     );
     return;
   }
@@ -276,7 +406,10 @@ async function handleUpdate(upd: TgUpdate) {
       return;
     }
     const saved = saveTelegramOrder(state, text);
-    await runAndCacheInnScoring(state.inn!, state.companyName).catch(() => null);
+    const scoring = await runAndCacheInnScoring(
+      state.inn!,
+      state.companyName
+    ).catch(() => null);
     chatStates.set(chatId, { step: "WAIT_SPEC" });
     await sendText(
       chatId,
@@ -288,6 +421,25 @@ async function handleUpdate(upd: TgUpdate) {
         "Менеджер ЭЛАР проверит наличие и выставит счет. Для нового заказа просто пришлите следующий список.",
       ].join("\n")
     );
+
+    await notifyOrderToTelegramGroup({
+      orderId: saved.orderId,
+      orderNumber: saved.orderNumber,
+      channel: "TELEGRAM",
+      inn: state.inn!,
+      entityType: state.entityType ?? null,
+      companyName: state.companyName || `ИНН ${state.inn}`,
+      kpp: state.kpp ?? null,
+      ogrn: state.ogrn ?? null,
+      address: state.address ?? null,
+      contactName: state.contactName ?? null,
+      contactPhone: text,
+      totalRub: saved.totalRub,
+      totalWeightKg: state.summary?.totalWeightKg ?? 0,
+      quoteUrl: saved.quoteUrl,
+      scoring,
+      items: saved.items,
+    }).catch(() => null);
   }
 }
 

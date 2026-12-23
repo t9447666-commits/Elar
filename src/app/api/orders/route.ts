@@ -5,6 +5,7 @@ import {
   createOrderQuoteToken,
   runAndCacheInnScoring,
 } from "@/lib/integrations/inn-scoring";
+import { notifyOrderToTelegramGroup } from "@/lib/integrations/telegram-notify";
 import { checkRateLimit, getClientIp, isIpBanned } from "@/lib/security/shield";
 
 interface OrderPayload {
@@ -233,9 +234,38 @@ export async function POST(request: NextRequest) {
     const orderId = tx();
 
     // Бесплатный скоринг контрагента по ИНН для закрытой админки (в публичный ответ не отдается)
-    await runAndCacheInnScoring(innCheck.inn, companyName).catch(() => null);
+    const scoring = await runAndCacheInnScoring(innCheck.inn, companyName).catch(
+      () => null
+    );
 
     const quoteToken = createOrderQuoteToken(orderNumber);
+    const siteUrl = (
+      process.env.NEXT_PUBLIC_SITE_URL || "https://elar.group"
+    ).replace(/\/$/, "");
+
+    await notifyOrderToTelegramGroup({
+      orderId,
+      orderNumber,
+      channel: "SITE",
+      inn: innCheck.inn,
+      entityType: innCheck.entityType,
+      companyName,
+      contactName: (body.contactName || "").trim() || null,
+      contactPhone: phone,
+      contactEmail: (body.email || "").trim() || null,
+      deliveryComment: (body.deliveryComment || "").trim() || null,
+      totalRub,
+      totalWeightKg,
+      quoteUrl: `${siteUrl}/orders/${orderNumber}/quote?token=${quoteToken}`,
+      scoring,
+      items: verifiedLines.map((it) => ({
+        sku: it.sku,
+        name: it.name,
+        qty: it.packs,
+        lineTotalRub: it.lineTotalRub,
+        sourceDecision: it.sourceDecision,
+      })),
+    }).catch(() => null);
 
     return NextResponse.json({
       ok: true,
