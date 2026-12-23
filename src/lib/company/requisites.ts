@@ -18,7 +18,7 @@ export const COMPANY_REQUISITES = {
   email: "sale@elar.group",
   messengerPhoneDisplay: "+7 (921) 426-80-78",
   whatsappUrl: "https://wa.me/79214268078",
-  maxUrl: "https://max.ru",
+  maxUrl: "https://max.ru/u/f9LHodD0cOJObI49js3R0Kv4u7rZvMox40z9zbB_TK6-p1j4IQSTmMSPXN8",
   telegramBotUrl: "https://t.me/ELAR_service_bot",
   bank: {
     name: "Ф-Л «СЕВЕРНАЯ СТОЛИЦА» АО «РАЙФФАЙЗЕНБАНК»",

@@ -1,5 +1,9 @@
 # Летопись версий проекта ELAR (`elar.group`)
 
+## [1.2.5] — 2026-12-23 (Персональная ссылка мессенджера MAX)
+### Сделано:
+- В [requisites.ts](file:///Users/das/Projects/ELAR/src/lib/company/requisites.ts) и [.env.example](file:///Users/das/Projects/ELAR/.env.example) ссылка MAX обновлена с общей `https://max.ru` на персональный профиль менеджера (извлечен из QR-кода).
+
 ## [1.2.4] — 2026-12-23 (Фикс socks5h:// для мгновенной отправки 2FA в админке /admin)
 ### Сделано:
 - В [telegram-transport.ts](file:///Users/das/Projects/ELAR/src/lib/integrations/telegram-transport.ts) схема прокси переведена с `socks5://` на `socks5h://` (DNS-резолвинг на стороне прокси, как `curl --socks5-hostname`) — устранены таймауты при отправке 2FA-кода во время входа в `/admin`.
