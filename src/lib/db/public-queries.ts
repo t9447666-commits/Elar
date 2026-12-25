@@ -196,6 +196,11 @@ function normalizeSearchQuery(raw: string): string[] {
     .replace(/х/g, "x")
     .replace(/\*/g, "x")
     .replace(/м(?=\d)/g, "m")
+    // Кириллическая раскладка для стандартов с телефона: дин -> din, исо -> iso
+    .replace(/(?<![a-zа-яё])дин(?=\s*\d|$)/g, "din")
+    .replace(/(?<![a-zа-яё])исо(?=\s*\d|$)/g, "iso")
+    // Слитный ввод стандарта: din975 -> din 975, гост7798 -> гост 7798, iso4017 -> iso 4017
+    .replace(/\b(din|iso|гост)(\d)/g, "$1 $2")
     .replace(/(?<=[\s,;()/-])(?:цб|бц|оц)(?=[\s,;()/-])/g, "цинк")
     .replace(/(?<=[\s,;()/-])(?:гц|гор\.?\s*ц)(?=[\s,;()/-])/g, "горяч")
     .replace(/(?<=[\s,;()/-])жц(?=[\s,;()/-])/g, "желт")
@@ -207,6 +212,21 @@ function normalizeSearchQuery(raw: string): string[] {
     .map((t) => t.trim())
     .filter((t) => t.length > 0)
     .slice(0, 8);
+}
+
+/**
+ * Извлекает из запроса распознанный код стандарта (например "din 975", "гост 7798", "iso 4017")
+ * для приоритетного ранжирования точных совпадений на первые места.
+ */
+function extractStandardPhrase(raw: string): string | null {
+  const norm = raw
+    .trim()
+    .toLowerCase()
+    .replace(/(?<![a-zа-яё])дин(?=\s*\d)/g, "din")
+    .replace(/(?<![a-zа-яё])исо(?=\s*\d)/g, "iso")
+    .replace(/\b(din|iso|гост)\s*(\d[\d.-]*)/g, "$1 $2");
+  const m = norm.match(/\b(?:din|iso|гост)\s+\d[\d.-]*/i);
+  return m ? m[0].replace(/\s+/g, " ").trim() : null;
 }
 
 export interface SearchProductsParams {
@@ -343,9 +363,18 @@ function buildSearchWhereClause(
   if (params.q && params.q.trim().length > 0) {
     const tokens = normalizeSearchQuery(params.q);
     for (const token of tokens) {
-      where.push("(p.search_text LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(p.sku) LIKE ?)");
-      const pat = `%${token}%`;
-      args.push(pat, pat, pat);
+      // По артикулу (p.sku) ищем только если токен похож на артикул (el-... или >=5 цифр),
+      // чтобы цифры стандарта вроде "975" не цепляли чужие товары с артикулом EL-102975
+      const looksLikeSku = /^el[-_]?/i.test(token) || /^\d{5,}$/.test(token);
+      if (looksLikeSku) {
+        where.push("(p.search_text LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(p.sku) LIKE ?)");
+        const pat = `%${token}%`;
+        args.push(pat, pat, pat);
+      } else {
+        where.push("(p.search_text LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(COALESCE(s.code, '')) LIKE ?)");
+        const pat = `%${token}%`;
+        args.push(pat, pat, pat);
+      }
     }
   }
 
@@ -402,13 +431,31 @@ export function searchPublicProductsAdvanced(
   const safeLimit = Math.min(Math.max(params.limit ?? 40, 1), 120);
   const { whereSql, args } = buildSearchWhereClause(params);
 
+  const stdPhrase = params.q ? extractStandardPhrase(params.q) : null;
+  let orderBySql = "p.benchmark_in_stock DESC, p.is_high_strength DESC, p.id ASC";
+  const orderArgs: unknown[] = [];
+  if (stdPhrase) {
+    orderBySql = `
+      CASE
+        WHEN LOWER(COALESCE(s.code, '')) = ? THEN 0
+        WHEN LOWER(COALESCE(s.code, '')) LIKE ? THEN 1
+        WHEN LOWER(p.name) LIKE ? THEN 2
+        ELSE 3
+      END ASC,
+      p.benchmark_in_stock DESC,
+      p.is_high_strength DESC,
+      p.id ASC
+    `;
+    orderArgs.push(stdPhrase, `%${stdPhrase}%`, `%${stdPhrase}%`);
+  }
+
   const sql = `
     ${BASE_SELECT}
     WHERE ${whereSql}
-    ORDER BY p.benchmark_in_stock DESC, p.is_high_strength DESC, p.id ASC
+    ORDER BY ${orderBySql}
     LIMIT ?
   `;
-  args.push(safeLimit);
+  args.push(...orderArgs, safeLimit);
 
   const rows = db.prepare(sql).all(...args) as RawProductRow[];
   return rows.map(mapProductRow);
@@ -435,6 +482,12 @@ export function findProductAnalogs(sku: string, limit = 8): PublicProductDTO[] {
   ];
   const args: unknown[] = [sku];
 
+  // Фильтруем строго внутри той же категории изделия (чтобы к Болту не подмешивались Винты и Заклёпки)
+  if (target.categorySlug) {
+    whereParts.push("c.slug = ?");
+    args.push(target.categorySlug);
+  }
+
   // Фильтр по точному совпадению размера, если размер известен
   if (dto.diameter && dto.lengthMm) {
     whereParts.push("UPPER(p.diameter) = UPPER(?)");
@@ -443,10 +496,6 @@ export function findProductAnalogs(sku: string, limit = 8): PublicProductDTO[] {
   } else if (dto.diameter) {
     whereParts.push("UPPER(p.diameter) = UPPER(?)");
     args.push(dto.diameter);
-  } else if (target.standardCode) {
-    // По категории и стандартам-аналогам
-    whereParts.push("p.category_id = (SELECT category_id FROM products WHERE sku = ?)");
-    args.push(sku);
   }
 
   // Приоритет: сначала стандарты-аналоги, затем та же категория
