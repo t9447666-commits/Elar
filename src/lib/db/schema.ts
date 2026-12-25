@@ -222,6 +222,14 @@ CREATE TABLE IF NOT EXISTS manager_feedback (
   status TEXT NOT NULL DEFAULT 'NEW' CHECK (status IN ('NEW', 'IN_PROGRESS', 'DONE')),
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS pallet_shares (
+  token TEXT PRIMARY KEY,
+  items_json TEXT NOT NULL,
+  total_rub REAL NOT NULL DEFAULT 0,
+  total_weight_kg REAL NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `;
 
 interface CompetitorSeed {
@@ -265,6 +273,7 @@ function ensureProductColumns(db: Database.Database): void {
     ["price_per_pack_rub", "REAL NOT NULL DEFAULT 0"],
     ["price_per_piece_rub", "REAL NOT NULL DEFAULT 0"],
     ["price_per_kg_rub", "REAL NOT NULL DEFAULT 0"],
+    ["pack_variants_json", "TEXT NOT NULL DEFAULT '[]'"],
   ];
 
   for (const [col, def] of additions) {

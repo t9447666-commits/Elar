@@ -27,15 +27,56 @@ function extractStdDigits(text: string): string | null {
   return m ? m[1] : null;
 }
 
+function detectStrictKind(text: string): string {
+  const l = text.toLowerCase();
+  if (/сверл/i.test(l)) return "сверло";
+  if (/бур(?:\s|$)/i.test(l)) return "бур";
+  if (/пресс-масленк/i.test(l)) return "пресс-масленка";
+  if (/вставк/i.test(l)) return "вставка";
+  if (/стяжк/i.test(l)) return "стяжка";
+  if (/пробк/i.test(l)) return "пробка";
+  if (/заглушк/i.test(l)) return "заглушка";
+  if (/анкер/i.test(l)) return "анкер";
+  if (/дюбел/i.test(l)) return "дюбель";
+  if (/шпонк/i.test(l)) return "шпонка";
+  if (/штифт/i.test(l)) return "штифт";
+  if (/шплинт/i.test(l)) return "шплинт";
+  if (/закл[её]пк/i.test(l)) return "заклепка";
+  if (/шайб|гровер/i.test(l)) return "шайба";
+  if (/кольц/i.test(l)) return "кольцо";
+  if (/гайк/i.test(l)) return "гайка";
+  if (/болт/i.test(l)) return "болт";
+  if (/винт/i.test(l)) return "винт";
+  if (/шпильк|штанг/i.test(l)) return "шпилька";
+  if (/саморез|шуруп/i.test(l)) return "саморез";
+  return "other";
+}
+
+function detectStrictFinish(text: string, coating?: string | null, material?: string | null): string {
+  const l = `${text} ${coating ?? ""} ${material ?? ""}`.toLowerCase();
+  if (/\ba4\b|\bа4\b/i.test(l)) return "A4";
+  if (/\ba2\b|\bа2\b|нерж/i.test(l)) return "A2";
+  if (/латун|\bms\b/i.test(l)) return "MS";
+  if (/полиамид/i.test(l)) return "PA";
+  if (/горяч.*цинк|\bhdg\b/i.test(l)) return "HDG";
+  if (/желт.*цинк|\byzn\b/i.test(l)) return "YZN";
+  if (/цинк|\bzn\b|цб/i.test(l)) return "ZN";
+  return "ST";
+}
+
 /**
- * Сопоставляет собственный склад (warehouse_stock) с базой products:
- * 1) Привязывает warehouse_stock.product_id к существующим SKU;
- * 2) Если позиция со склада отсутствует в базе (или была без цены),
- *    добавляет/активирует её в каталоге с ценой ниже рынка (-2%).
+ * Строго сопоставляет собственный склад (warehouse_stock) с базой products:
+ * 1) Сбрасывает старые неточные привязки и привязывает только при полном совпадении
+ *    типа, стандарта, размера, класса прочности и материала/покрытия;
+ * 2) Если позиции со склада нет в каталоге — добавляет её на витрину со старой ценой склада
+ *    (без записи в benchmark_price_rub, чтобы не путать со сверкой конкурентов).
  */
 export function reconcileWarehouseWithCatalog() {
   const db = getDb();
   initializeSchema(db);
+
+  // Сбрасываем старые неточные привязки, чтобы исключить склейку разных шайб/болтов
+  db.exec("UPDATE warehouse_stock SET product_id = NULL;");
 
   const stockRows = db
     .prepare(
@@ -49,10 +90,9 @@ export function reconcileWarehouseWithCatalog() {
     cost_price_rub: number;
   }>;
 
-  // Загружаем индекс существующих товаров для быстрого сопоставления в памяти
   const productRows = db
     .prepare(
-      `SELECT p.id, p.sku, p.name, p.diameter, p.length_mm, p.strength_class, p.price_per_pack_rub, s.code AS standard_code
+      `SELECT p.id, p.sku, p.name, p.diameter, p.length_mm, p.strength_class, p.coating, p.material, p.price_per_pack_rub, s.code AS standard_code
        FROM products p
        LEFT JOIN standards s ON s.id = p.standard_id`
     )
@@ -63,19 +103,18 @@ export function reconcileWarehouseWithCatalog() {
     diameter: string | null;
     length_mm: number | null;
     strength_class: string | null;
+    coating: string | null;
+    material: string | null;
     price_per_pack_rub: number;
     standard_code: string | null;
   }>;
 
-  // Строим быстрый индекс по "диаметр|длина"
-  const byDimKey = new Map<string, typeof productRows>();
+  const byKind = new Map<string, typeof productRows>();
   for (const p of productRows) {
-    const d = (p.diameter ?? "").toUpperCase();
-    const l = p.length_mm ?? 0;
-    const key = `${d}|${l}`;
-    const arr = byDimKey.get(key) ?? [];
+    const k = detectStrictKind(p.name);
+    const arr = byKind.get(k) ?? [];
     arr.push(p);
-    byDimKey.set(key, arr);
+    byKind.set(k, arr);
   }
 
   const linkStockStmt = db.prepare(
@@ -124,53 +163,56 @@ export function reconcileWarehouseWithCatalog() {
     for (const st of stockRows) {
       const attrs = parseFastenerAttributes(st.legacy_name, null);
       const stdDigits = extractStdDigits(st.legacy_name);
-      const dKey = (attrs.diameter ?? "").toUpperCase();
-      const lKey = attrs.lengthMm ?? 0;
+      const stKind = detectStrictKind(st.legacy_name);
+      const stFinish = detectStrictFinish(st.legacy_name, attrs.coating, attrs.material);
+      const stDia = (attrs.diameter ?? "").toUpperCase();
+      const stLen = attrs.lengthMm ?? null;
+      const stStr = (attrs.strengthClass ?? "").replace(".", ",");
 
-      const candidates = byDimKey.get(`${dKey}|${lKey}`) ?? [];
+      const candidates = byKind.get(stKind) ?? [];
       let matched: (typeof productRows)[number] | null = null;
 
-      if (candidates.length > 0) {
-        let bestScore = -1;
-        for (const c of candidates) {
-          let score = 10;
-          if (stdDigits && c.standard_code && c.standard_code.includes(stdDigits)) {
-            score += 40;
-          }
-          if (
-            attrs.strengthClass &&
-            c.strength_class &&
-            c.strength_class.toUpperCase() === attrs.strengthClass.toUpperCase()
-          ) {
-            score += 20;
-          }
-          if (c.price_per_pack_rub > 0) {
-            score += 15;
-          }
-          if (score > bestScore) {
-            bestScore = score;
-            matched = c;
-          }
+      for (const c of candidates) {
+        const cDia = (c.diameter ?? "").toUpperCase();
+        if (stDia && cDia && stDia !== cDia) continue;
+        if (stDia && !cDia && !c.name.toUpperCase().includes(stDia)) continue;
+
+        if (stLen !== null) {
+          if (c.length_mm === null || Math.abs(c.length_mm - stLen) > 0.2) continue;
+        } else if (c.length_mm !== null && c.length_mm > 0) {
+          continue;
         }
-        if (bestScore < 25 && stdDigits) {
-          matched = null;
+
+        if (stdDigits) {
+          const cStdDigits = extractStdDigits(c.standard_code ?? c.name);
+          if (cStdDigits && cStdDigits !== stdDigits) continue;
         }
+
+        const cFinish = detectStrictFinish(c.name, c.coating, c.material);
+        if (stFinish !== cFinish) continue;
+
+        if (stStr && c.strength_class) {
+          const cStr = c.strength_class.replace(".", ",");
+          if (stStr !== cStr) continue;
+        }
+
+        matched = c;
+        break;
       }
 
       if (matched) {
         linkStockStmt.run(matched.id, st.id);
         linkedExisting += 1;
 
-        // Если в каталоге эта позиция была без цены (0 ₽), а у нас есть складская цена — активируем ниже рынка!
         if (matched.price_per_pack_rub <= 0 && st.cost_price_rub > 0) {
-          const disc = generateFixedBenchmarkDiscount(1.5, 3.0);
-          const lowerPrice = Math.round(st.cost_price_rub * (1 - disc / 100) * 100) / 100;
+          // Оставляем старую цену склада (benchmark_price_rub = 0, т.к. конкурентов нет)
+          const oldPrice = Math.round(st.cost_price_rub * 100) / 100;
           activateZeroPriceStmt.run(
-            st.cost_price_rub,
-            disc,
-            lowerPrice,
-            lowerPrice,
-            lowerPrice,
+            0,
+            0,
+            oldPrice,
+            oldPrice,
+            oldPrice,
             matched.id
           );
           activatedPriceless += 1;
@@ -178,14 +220,13 @@ export function reconcileWarehouseWithCatalog() {
         continue;
       }
 
-      // Позиции нет в базе — добавляем со склада с ценой ниже рынка (-1.5..-3%), если есть базовая цена > 0
+      // Позиции нет в каталоге — добавляем со склада по старой цене (если цена > 0)
       if (st.cost_price_rub <= 0) {
         skippedNoPrice += 1;
         continue;
       }
 
-      const disc = generateFixedBenchmarkDiscount(1.5, 3.0);
-      const lowerPrice = Math.round(st.cost_price_rub * (1 - disc / 100) * 100) / 100;
+      const oldPrice = Math.round(st.cost_price_rub * 100) / 100;
       const sku = `EL-${st.legacy_bitrix_id ?? st.id}`;
       const slug = `${slugify(st.legacy_name)}-${sku.toLowerCase()}`;
 
@@ -201,11 +242,11 @@ export function reconcileWarehouseWithCatalog() {
         is_high_strength: attrs.isHighStrength ? 1 : 0,
         coating: attrs.coating,
         material: attrs.material,
-        benchmark_price_rub: st.cost_price_rub,
-        discount_percent: disc,
-        storefront_price_rub: lowerPrice,
-        price_per_pack_rub: lowerPrice,
-        price_per_piece_rub: lowerPrice,
+        benchmark_price_rub: 0,
+        discount_percent: 0,
+        storefront_price_rub: oldPrice,
+        price_per_pack_rub: oldPrice,
+        price_per_piece_rub: oldPrice,
       }) as { id: number } | undefined;
 
       if (inserted?.id) {

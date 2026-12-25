@@ -277,11 +277,12 @@ export function canonizeToElarStandard(input: CanonizeInput): CanonizeResult {
   } else if (
     detected.typeLabel === "Уголок крепежный" ||
     detected.typeLabel === "Пластина крепежная" ||
-    detected.typeLabel === "Опора бруса"
+    detected.typeLabel === "Опора бруса" ||
+    detected.typeLabel === "Шпонка"
   ) {
-    const dim3dMatch = /\b(\d{2,3}\s*[хx×]\s*\d{2,3}(?:\s*[хx×]\s*\d{1,3}){1,2})\b/i.exec(raw);
+    const dim3dMatch = /\b(\d{1,3}(?:[.,]\d)?\s*[хx×]\s*\d{1,3}(?:[.,]\d)?(?:\s*[хx×]\s*\d{1,3}(?:[.,]\d)?){1,2})\b/i.exec(raw);
     if (dim3dMatch) {
-      sizePart = dim3dMatch[1].replace(/\s+/g, "").replace(/[x×]/gi, "х");
+      sizePart = dim3dMatch[1].replace(/\s+/g, "").replace(/\./g, ",").replace(/[x×]/gi, "х");
     }
   }
 
@@ -316,6 +317,25 @@ export function canonizeToElarStandard(input: CanonizeInput): CanonizeResult {
       sizePart = `${prefix}${diaRu}х${formatNumRu(input.lengthMm)}`;
     } else {
       sizePart = `${prefix}${diaRu}`;
+    }
+  }
+
+  // Fallback: если в БД diameter был NULL (часто у шайб, гаек, колец), извлекаем размер из rawName
+  if (!sizePart) {
+    const stripped = raw
+      .replace(/(?:DIN|ГОСТ(?:\s*Р)?|ISO|EN)\s*[A-Za-zА-Яа-я0-9.-]+/gi, " ")
+      .replace(/кл\.?\s*пр\.?\s*\d{1,2}[.,]\d/gi, " ")
+      .replace(/\b(?:A2|A4|А2|А4|HV|HRC)(?:-\d+)?\b/gi, " ");
+    const mDiaLen = /[МM]?\s*(\d{1,3}(?:[.,]\d{1,2})?)\s*[хx×*]\s*(\d{1,4}(?:[.,]\d{1,2})?)/i.exec(stripped);
+    if (mDiaLen) {
+      const prefix = detected.isThreadMetric ? "М" : "";
+      sizePart = `${prefix}${formatNumRu(mDiaLen[1])}х${formatNumRu(mDiaLen[2])}`;
+    } else {
+      const mDiaOnly = /(?:^|\s)[МM]?\s*(\d{1,3}(?:[.,]\d{1,2})?)(?:\s|$)/i.exec(stripped);
+      if (mDiaOnly) {
+        const prefix = detected.isThreadMetric ? "М" : "";
+        sizePart = `${prefix}${formatNumRu(mDiaOnly[1])}`;
+      }
     }
   }
 

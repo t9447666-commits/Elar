@@ -40,6 +40,7 @@ interface ProductRow {
   isFrozen: number;
   benchmarkInStock: number;
   packPieces: number;
+  packWeightKg: number;
   pricePerPackRub: number;
   pricePerPieceRub: number;
   hasWarehouse: number;
@@ -74,6 +75,7 @@ export function runCatalogDeduplication() {
         p.is_active AS isActive, p.is_frozen AS isFrozen,
         p.benchmark_in_stock AS benchmarkInStock,
         p.pack_pieces AS packPieces,
+        p.pack_weight_kg AS packWeightKg,
         p.price_per_pack_rub AS pricePerPackRub,
         p.price_per_piece_rub AS pricePerPieceRub,
         EXISTS(SELECT 1 FROM warehouse_stock w WHERE w.product_id = p.id) AS hasWarehouse,
@@ -159,13 +161,28 @@ export function runCatalogDeduplication() {
   );
   const delOffer = db.prepare("DELETE FROM competitor_offers WHERE id = ?");
   const delProduct = db.prepare("DELETE FROM products WHERE id = ?");
+  const updPackVariants = db.prepare("UPDATE products SET pack_variants_json = ? WHERE id = ?");
 
   let mergedGroups = 0;
   let removedDuplicates = 0;
 
   const txPhase2 = db.transaction(() => {
     for (const [, list] of groups) {
-      if (list.length <= 1) continue;
+      if (list.length <= 1) {
+        const single = list[0];
+        if (single && single.packPieces > 0 && single.pricePerPackRub > 0) {
+          const singleVariant = [
+            {
+              packPieces: single.packPieces,
+              packWeightKg: Math.round((single.packWeightKg || 0) * 100) / 100,
+              pricePerPackRub: Math.round(single.pricePerPackRub * 100) / 100,
+              pricePerPieceRub: Math.round(single.pricePerPieceRub * 10000) / 10000,
+            },
+          ];
+          updPackVariants.run(JSON.stringify(singleVariant), single.id);
+        }
+        continue;
+      }
 
       list.sort((a, b) => {
         if (a.hasWarehouse !== b.hasWarehouse) return b.hasWarehouse - a.hasWarehouse;
@@ -182,6 +199,34 @@ export function runCatalogDeduplication() {
 
       const master = list[0];
       mergedGroups += 1;
+
+      // Собираем все уникальные варианты фасовки (1 кг / 5 кг / 25 кг и т.д.) для переключателя на витрине
+      const variantsMap = new Map<
+        number,
+        {
+          packPieces: number;
+          packWeightKg: number;
+          pricePerPackRub: number;
+          pricePerPieceRub: number;
+        }
+      >();
+      for (const item of list) {
+        if (item.packPieces > 0 && item.pricePerPackRub > 0) {
+          const existingVar = variantsMap.get(item.packPieces);
+          if (!existingVar || item.pricePerPackRub < existingVar.pricePerPackRub) {
+            variantsMap.set(item.packPieces, {
+              packPieces: item.packPieces,
+              packWeightKg: Math.round((item.packWeightKg || 0) * 100) / 100,
+              pricePerPackRub: Math.round(item.pricePerPackRub * 100) / 100,
+              pricePerPieceRub: Math.round(item.pricePerPieceRub * 10000) / 10000,
+            });
+          }
+        }
+      }
+      const packVariants = Array.from(variantsMap.values()).sort(
+        (a, b) => a.packPieces - b.packPieces
+      );
+      updPackVariants.run(JSON.stringify(packVariants), master.id);
 
       const masterOffers = new Map<number, { id: number; priceRub: number; inStock: number }>();
       for (const mo of getOffers.all(master.id) as Array<{
@@ -254,6 +299,17 @@ export function runCatalogDeduplication() {
     WHERE product_id IS NOT NULL AND product_id NOT IN (SELECT id FROM products);
     DELETE FROM competitor_offers WHERE product_id NOT IN (SELECT id FROM products);
     DELETE FROM supplier_sku_map WHERE product_id NOT IN (SELECT id FROM products);
+    DELETE FROM competitor_offers
+    WHERE (
+      LOWER(COALESCE(source_url, '')) LIKE '%ankern%'
+      OR LOWER(COALESCE(source_url, '')) LIKE '%sormat%'
+      OR LOWER(COALESCE(source_url, '')) LIKE '%termoclip%'
+      OR LOWER(COALESCE(source_url, '')) LIKE '%stalmax%'
+    )
+    AND product_id IN (
+      SELECT id FROM products
+      WHERE LOWER(name) NOT LIKE '%анкер%' AND LOWER(name) NOT LIKE '%дюбел%'
+    );
   `);
   const recalc = recalculateLowestMarketPrices();
   console.log(

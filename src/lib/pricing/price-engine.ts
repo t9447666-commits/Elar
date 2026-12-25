@@ -65,6 +65,8 @@ function extractStdTokens(text: string): string[] {
 
 function detectBaseKind(text: string): string | null {
   const l = text.toLowerCase();
+  if (/анкер|sormat|termoclip|stalmax/i.test(l)) return "анкер";
+  if (/дюбел/i.test(l)) return "дюбель";
   if (/рым[-\s]*болт/.test(l)) return "рым-болт";
   if (/рым[-\s]*гайк/.test(l)) return "рым-гайка";
   if (/(?:^|\s)болт/.test(l)) return "болт";
@@ -73,7 +75,6 @@ function detectBaseKind(text: string): string | null {
   if (/(?:^|\s)винт/.test(l)) return "винт";
   if (/(?:^|\s)(?:шпильк|штанг)/.test(l)) return "шпилька";
   if (/(?:^|\s)(?:саморез|шуруп)/.test(l)) return "саморез";
-  if (/(?:^|\s)анкер/.test(l)) return "анкер";
   if (/(?:^|\s)гвозд/.test(l)) return "гвоздь";
   return null;
 }
@@ -632,8 +633,34 @@ export function recalculateLowestMarketPrices(): LowestMarketRecalcReport {
 
       candidates.sort((a, b) => a.pieceRub - b.pieceRub);
 
+      // Эталон smetiz.ru никогда не выбрасываем в карантин из-за более дорогих офферов.
+      // Карантин QUARANTINE_40 отсекает только аномальные провалы вниз у сторонних поставщиков.
+      const smetizCandidate = candidates.find((c) => c.source === "smetiz") ?? null;
       let validCandidates = candidates;
-      if (candidates.length >= 2) {
+      if (smetizCandidate) {
+        const minAllowedPiece = smetizCandidate.pieceRub * (1 - anomalyDropPct / 100);
+        const passed: typeof candidates = [];
+        for (const c of candidates) {
+          if (c.source !== "smetiz" && c.pieceRub < minAllowedPiece) {
+            quarantinedOffers += 1;
+            logQuarantineStmt.run(
+              p.id,
+              `#${p.sku}: карантин аномальной цены ${c.source} (${c.packRub.toFixed(2)} ₽/уп ниже эталона более чем на ${anomalyDropPct}%)`,
+              JSON.stringify({
+                sku: p.sku,
+                source: c.source,
+                offerPackRub: c.packRub,
+                smetizPieceRub: Math.round(smetizCandidate.pieceRub * 10000) / 10000,
+              })
+            );
+          } else {
+            passed.push(c);
+          }
+        }
+        if (passed.length > 0) {
+          validCandidates = passed;
+        }
+      } else if (candidates.length >= 3) {
         const mid = Math.floor(candidates.length / 2);
         const medianPiece =
           candidates.length % 2 === 1

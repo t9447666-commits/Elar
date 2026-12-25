@@ -176,6 +176,7 @@ function mapCandidateToDTO(r: CandidateRow): PublicProductDTO {
     lomonosovQty: 0,
     remoteInStock: r.benchmarkInStock === 1,
     blueprintPath: getBlueprintPath(r.categoryName || r.name),
+    packVariants: [],
   };
 }
 

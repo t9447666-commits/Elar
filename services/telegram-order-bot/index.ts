@@ -236,7 +236,139 @@ async function handleUpdate(upd: TgUpdate) {
 
   const text = (msg.text || "").trim();
 
-  if (text === "/start" || text === "/help") {
+  if (text.startsWith("/start") || text === "/help") {
+    const payload = text.replace(/^\/start\s*/i, "").trim();
+    if (payload.startsWith("p_")) {
+      try {
+        const db = getDb();
+        const share = db
+          .prepare(
+            "SELECT items_json, total_rub, total_weight_kg FROM pallet_shares WHERE token = ? LIMIT 1"
+          )
+          .get(payload) as
+          | { items_json: string; total_rub: number; total_weight_kg: number }
+          | undefined;
+
+        if (share) {
+          const items = JSON.parse(share.items_json) as Array<{
+            sku: string;
+            name: string;
+            packs: number;
+            packPieces: number;
+            packWeightKg: number;
+            pricePerPackRub: number;
+          }>;
+          const summary: SpecMatchSummary = {
+            totalLines: items.length,
+            matchedCount: items.length,
+            exactCount: items.length,
+            analogCount: 0,
+            notFoundCount: 0,
+            totalPacks: items.reduce((s, it) => s + it.packs, 0),
+            totalPieces: items.reduce((s, it) => s + it.packs * it.packPieces, 0),
+            totalRub: share.total_rub,
+            totalWeightKg: share.total_weight_kg,
+            items: items.map((it, idx) => ({
+              lineNumber: idx + 1,
+              rawLine: it.name,
+              parsed: {
+                rawLine: it.name,
+                itemKind: null,
+                standardCode: null,
+                diameter: null,
+                lengthMm: null,
+                strengthClass: null,
+                coating: null,
+                requestedQty: it.packs * it.packPieces,
+                requestedUnit: "шт" as const,
+                hasExplicitQty: true,
+              },
+              confidence: "EXACT" as const,
+              score: 100,
+              alternatives: [],
+              reason: "Из Паллеты отгрузки сайта",
+              note: "",
+              resultingPieces: it.packs * it.packPieces,
+              resultingWeightKg: Math.round(it.packWeightKg * it.packs * 100) / 100,
+              requestedQty: it.packs * it.packPieces,
+              requestedUnit: "шт",
+              recommendedPacks: it.packs,
+              lineTotalRub: Math.round(it.pricePerPackRub * it.packs * 100) / 100,
+              lineWeightKg: Math.round(it.packWeightKg * it.packs * 100) / 100,
+              matchedProduct: {
+                id: 0,
+                sku: it.sku,
+                slug: it.sku.toLowerCase(),
+                name: it.name,
+                categorySlug: null,
+                categoryName: null,
+                standardCode: null,
+                analogCodes: [],
+                diameter: null,
+                lengthMm: null,
+                strengthClass: null,
+                hardness: null,
+                isHighStrength: false,
+                coating: null,
+                material: null,
+                unit: "шт",
+                packPieces: it.packPieces,
+                packWeightKg: it.packWeightKg,
+                weightPer1000Kg: 0,
+                pricePerPackRub: it.pricePerPackRub,
+                pricePerPieceRub:
+                  it.packPieces > 0 ? it.pricePerPackRub / it.packPieces : 0,
+                pricePerKgRub: 0,
+                inStock: true,
+                lomonosovQty: 0,
+                remoteInStock: true,
+                blueprintPath: "/images/blueprints/bolty.svg",
+                packVariants: [],
+              },
+            })),
+          };
+
+          const lines = items
+            .slice(0, 15)
+            .map(
+              (it, idx) =>
+                `${idx + 1}. ${it.name} — ${it.packs} уп. (${(it.pricePerPackRub * it.packs).toFixed(2)} ₽)`
+            );
+
+          if (share.total_rub >= MIN_ORDER_RUB) {
+            chatStates.set(chatId, { step: "WAIT_INN", summary });
+            await sendText(
+              chatId,
+              [
+                `📦 Получена ваша Паллета отгрузки с сайта ELAR.GROUP (${items.length} поз.):`,
+                ...lines,
+                "",
+                `💰 Итого с НДС 22%: ${share.total_rub.toFixed(2)} ₽`,
+                `⚖️ Вес партии (ТК): ${share.total_weight_kg.toFixed(1)} кг`,
+                "",
+                "Введите ваш ИНН (10 цифр для ЮЛ или 12 цифр для ИП) для оформления счета:",
+              ].join("\n")
+            );
+          } else {
+            chatStates.set(chatId, { step: "WAIT_SPEC" });
+            await sendText(
+              chatId,
+              [
+                `📦 Получена ваша Паллета отгрузки с сайта ELAR.GROUP (${items.length} поз.):`,
+                ...lines,
+                "",
+                `💰 Итого с НДС 22%: ${share.total_rub.toFixed(2)} ₽`,
+                `⚠️ Минимальный оптовый заказ — 30 000 ₽. Отправьте дополнительные позиции текстом или свяжитесь с менеджером: +7 (812) 467-86-20.`,
+              ].join("\n")
+            );
+          }
+          return;
+        }
+      } catch (e) {
+        console.error("pallet_shares lookup error:", e);
+      }
+    }
+
     chatStates.set(chatId, { step: "WAIT_SPEC" });
     await sendText(
       chatId,

@@ -1,6 +1,13 @@
 import { getDb } from "./index";
 import { getBlueprintPath } from "../media/blueprint-map";
 
+export interface PackVariantDTO {
+  packPieces: number;
+  packWeightKg: number;
+  pricePerPackRub: number;
+  pricePerPieceRub: number;
+}
+
 export interface PublicProductDTO {
   id: number;
   sku: string;
@@ -28,6 +35,7 @@ export interface PublicProductDTO {
   lomonosovQty: number;
   remoteInStock: boolean;
   blueprintPath: string;
+  packVariants: PackVariantDTO[];
 }
 
 export interface PublicCategoryDTO {
@@ -70,6 +78,7 @@ interface RawProductRow {
   managerDiscountPercent: number;
   benchmarkInStock: number;
   lomonosovQty: number;
+  packVariantsJson?: string | null;
 }
 
 function mapProductRow(r: RawProductRow): PublicProductDTO {
@@ -81,6 +90,29 @@ function mapProductRow(r: RawProductRow): PublicProductDTO {
       if (Array.isArray(parsed)) analogCodes = parsed.map(String);
     } catch {
       analogCodes = [];
+    }
+  }
+
+  const pieceRub = Math.round(r.pricePerPieceRub * factor * 10000) / 10000;
+  let packVariants: PackVariantDTO[] = [];
+  if (r.packVariantsJson) {
+    try {
+      const parsed = JSON.parse(r.packVariantsJson);
+      if (Array.isArray(parsed)) {
+        packVariants = parsed
+          .filter((v) => v && Number(v.packPieces) > 0)
+          .map((v) => {
+            const pcs = Number(v.packPieces);
+            return {
+              packPieces: pcs,
+              packWeightKg: Math.round((Number(v.packWeightKg) || 0) * 100) / 100,
+              pricePerPackRub: Math.round(pieceRub * pcs * 100) / 100,
+              pricePerPieceRub: pieceRub,
+            };
+          });
+      }
+    } catch {
+      packVariants = [];
     }
   }
 
@@ -111,6 +143,7 @@ function mapProductRow(r: RawProductRow): PublicProductDTO {
     lomonosovQty: Math.round((r.lomonosovQty ?? 0) * 100) / 100,
     remoteInStock: r.benchmarkInStock === 1,
     blueprintPath: getBlueprintPath(r.name, r.categoryName),
+    packVariants,
   };
 }
 
@@ -140,6 +173,7 @@ const BASE_SELECT = `
     p.price_per_kg_rub AS pricePerKgRub,
     p.manager_discount_percent AS managerDiscountPercent,
     p.benchmark_in_stock AS benchmarkInStock,
+    p.pack_variants_json AS packVariantsJson,
     COALESCE((SELECT SUM(ws.qty_available) FROM warehouse_stock ws WHERE ws.product_id = p.id AND ws.qty_available > 0), 0) AS lomonosovQty
   FROM products p
   LEFT JOIN categories c ON c.id = p.category_id

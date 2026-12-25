@@ -113,6 +113,8 @@ export default function CaliperTerminal({
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const [expandedAnalogSku, setExpandedAnalogSku] = useState<string | null>(null);
   const [maxCopiedToast, setMaxCopiedToast] = useState(false);
+  const [selectedPackMap, setSelectedPackMap] = useState<Record<string, number>>({});
+  const [tgLoading, setTgLoading] = useState(false);
 
   const activeFiltersCount =
     (selectedCategory !== "all" ? 1 : 0) +
@@ -408,8 +410,49 @@ export default function CaliperTerminal({
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       navigator.clipboard.writeText(palletMessageText).catch(() => {});
       setMaxCopiedToast(true);
-      setTimeout(() => setMaxCopiedToast(false), 3500);
+      setTimeout(() => setMaxCopiedToast(false), 4500);
     }
+  }
+
+  async function handleTelegramPalletClick(e: React.MouseEvent<HTMLAnchorElement>) {
+    if (cartSummary.items.length === 0) return;
+    e.preventDefault();
+    if (tgLoading) return;
+    setTgLoading(true);
+    try {
+      const res = await fetch("/api/pallet-share", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: cartSummary.items.map(({ product, packs }) => ({
+            sku: product.sku,
+            name: product.name,
+            packs,
+            packPieces: product.packPieces,
+            packWeightKg: product.packWeightKg,
+            pricePerPackRub: product.pricePerPackRub,
+          })),
+          totalRub: cartSummary.totalRub,
+          totalWeightKg: cartSummary.totalWeightKg,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { token?: string };
+        if (data.token) {
+          window.open(
+            `${COMPANY_REQUISITES.telegramBotUrl}?start=${encodeURIComponent(data.token)}`,
+            "_blank",
+            "noopener,noreferrer"
+          );
+          return;
+        }
+      }
+    } catch {
+      // fallback ниже
+    } finally {
+      setTgLoading(false);
+    }
+    window.open(messengerLinks.telegram, "_blank", "noopener,noreferrer");
   }
 
   return (
@@ -1039,15 +1082,49 @@ export default function CaliperTerminal({
                               </strong>
                             </span>
                           )}
-                          <span className="font-mono">
-                            Тара:{" "}
-                            <strong className="text-[#0f172a]">
-                              {item.packPieces} шт
-                            </strong>
-                            {item.packWeightKg > 0
-                              ? ` · ${item.packWeightKg} кг`
-                              : ""}
-                          </span>
+                          {item.packVariants && item.packVariants.length > 1 ? (
+                            <div className="flex flex-wrap items-center gap-1 font-mono">
+                              <span className="text-[11px] text-[#475569]">Тара:</span>
+                              {item.packVariants.map((v) => {
+                                const activePackPieces =
+                                  selectedPackMap[item.sku] ?? item.packPieces;
+                                const isSel = v.packPieces === activePackPieces;
+                                const label =
+                                  v.packWeightKg > 0
+                                    ? `${v.packWeightKg} кг (${v.packPieces} шт)`
+                                    : `${v.packPieces} шт`;
+                                return (
+                                  <button
+                                    key={v.packPieces}
+                                    type="button"
+                                    onClick={() =>
+                                      setSelectedPackMap((prev) => ({
+                                        ...prev,
+                                        [item.sku]: v.packPieces,
+                                      }))
+                                    }
+                                    className={`px-1.5 py-0.5 rounded text-[11px] border transition-colors ${
+                                      isSel
+                                        ? "bg-[#0f172a] text-white border-[#0f172a] font-semibold"
+                                        : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400"
+                                    }`}
+                                  >
+                                    {label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <span className="font-mono">
+                              Тара:{" "}
+                              <strong className="text-[#0f172a]">
+                                {item.packPieces} шт
+                              </strong>
+                              {item.packWeightKg > 0
+                                ? ` · ${item.packWeightKg} кг`
+                                : ""}
+                            </span>
+                          )}
                           {item.lomonosovQty > 0 && (
                             <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono text-[11px]">
                               Склад Ломоносов: {item.lomonosovQty.toLocaleString("ru-RU")} шт.
@@ -1339,9 +1416,10 @@ export default function CaliperTerminal({
                   href={messengerLinks.telegram}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={handleTelegramPalletClick}
                   className="py-1.5 rounded bg-sky-600/20 hover:bg-sky-600/40 text-sky-300 border border-sky-500/30 text-center transition-colors"
                 >
-                  Telegram
+                  {tgLoading ? "..." : "Telegram"}
                 </a>
                 <a
                   href={messengerLinks.whatsapp}
@@ -1363,7 +1441,7 @@ export default function CaliperTerminal({
               </div>
               {maxCopiedToast && (
                 <div className="text-[11px] font-mono text-indigo-300 text-center bg-indigo-950/60 border border-indigo-500/30 rounded py-1 px-2">
-                  Список скопирован — вставьте в чат MAX
+                  Заявка скопирована в буфер — нажмите «Вставить» (Ctrl+V) в чате MAX
                 </div>
               )}
             </div>
