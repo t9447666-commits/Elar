@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { reachYmGoal } from "@/lib/analytics/ym";
 import { getMessengerLinks } from "@/lib/integrations/messengers";
 import type { PublicProductDTO } from "@/lib/db/public-queries";
 import type {
@@ -60,6 +61,7 @@ export default function BulkSpecImporter({
       setResult(data);
       setPackOverrides({});
       setProductOverrides({});
+      reachYmGoal("spec_import", { itemsCount: data.items?.length ?? 0 });
     } catch {
       setError("Сетевая ошибка при распознавании списка");
     } finally {
@@ -67,9 +69,41 @@ export default function BulkSpecImporter({
     }
   }
 
-  function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    const lowerName = file.name.toLowerCase();
+    if (lowerName.endsWith(".xlsx") || lowerName.endsWith(".xls")) {
+      try {
+        const XLSX = await import("xlsx");
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: "array" });
+        const firstSheet = wb.SheetNames[0];
+        if (firstSheet) {
+          const rows = XLSX.utils.sheet_to_json<unknown[]>(
+            wb.Sheets[firstSheet],
+            { header: 1 }
+          );
+          const lines = rows
+            .map((r) =>
+              Array.isArray(r)
+                ? r
+                    .map((cell) => String(cell ?? "").trim())
+                    .filter(Boolean)
+                    .join(" ")
+                : ""
+            )
+            .filter(Boolean);
+          setText(lines.join("\n"));
+          setImportedBanner(false);
+        }
+      } catch {
+        setError("Не удалось прочитать Excel-файл (.xlsx / .xls)");
+      }
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = () => {
       const content = typeof reader.result === "string" ? reader.result : "";
@@ -151,10 +185,10 @@ export default function BulkSpecImporter({
               Вставить пример
             </button>
             <label className="px-2.5 py-1.5 rounded text-xs font-mono bg-blue-50 hover:bg-blue-100 text-[#1d4ed8] border border-blue-200 cursor-pointer">
-              Загрузить CSV / TXT
+              Загрузить Excel / CSV
               <input
                 type="file"
-                accept=".csv,.tsv,.txt"
+                accept=".xlsx,.xls,.csv,.tsv,.txt"
                 onChange={handleFileUpload}
                 className="hidden"
               />

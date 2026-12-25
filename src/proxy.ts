@@ -10,6 +10,42 @@ import {
  * при заходе на страницы витрины (без капч и задержек для клиентов).
  */
 export function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+
+  if (!pathname.startsWith("/api/")) {
+    const decodedLower = decodeURIComponent(pathname).toLowerCase();
+
+    // 1. Точные 301-редиректы наследия 1С-Битрикса (.php и /company)
+    const legacyMap: Record<string, string> = {
+      "/index.php": "/",
+      "/contacts/about us.php": "/about",
+      "/contacts/about_us.php": "/about",
+      "/contacts/kontakt_elar.php": "/contacts",
+      "/company": "/about",
+      "/company/": "/about",
+    };
+
+    const legacyTarget = legacyMap[decodedLower];
+    if (legacyTarget) {
+      const targetUrl = new URL(legacyTarget + search, request.url);
+      return NextResponse.redirect(targetUrl, 301);
+    }
+
+    // 2. Нормализация URL: без завершающего слеша и только нижний регистр
+    let normalizedPath = pathname;
+    if (normalizedPath.length > 1 && normalizedPath.endsWith("/")) {
+      normalizedPath = normalizedPath.slice(0, -1);
+    }
+    if (normalizedPath !== normalizedPath.toLowerCase()) {
+      normalizedPath = normalizedPath.toLowerCase();
+    }
+
+    if (normalizedPath !== pathname) {
+      const targetUrl = new URL(normalizedPath + search, request.url);
+      return NextResponse.redirect(targetUrl, 301);
+    }
+  }
+
   const response = NextResponse.next();
 
   if (

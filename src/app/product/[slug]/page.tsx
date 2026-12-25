@@ -29,8 +29,8 @@ export async function generateMetadata({
     return { title: "Товар не найден — ELAR.GROUP" };
   }
   return {
-    title: `${product.name} — купить оптом от ${formatRub(product.pricePerPackRub)} ₽/уп. | ELAR.GROUP`,
-    description: `${product.name} (артикул #${product.sku}). Оптовая поставка крепежа и метизов для ЮЛ и ИП с НДС 22%, отгрузка кратно упаковкам (${product.packPieces} шт / ${product.packWeightKg} кг). Минимальный заказ от 30 000 ₽.`,
+    title: `${product.name} — купить оптом от ${formatRub(product.pricePerPieceRub)} ₽/шт. | ELAR.GROUP`,
+    description: `${product.name} (артикул #${product.sku}). Оптовая поставка крепежа и метизов для ЮЛ и ИП с НДС 22%. Склад Ломоносов и Удаленный склад. Минимальный заказ от 30 000 ₽.`,
   };
 }
 
@@ -58,7 +58,7 @@ async function ProductCardContent({ params }: ProductPageProps) {
       "@type": "Offer",
       url: `${siteUrl}/product/${product.slug}`,
       priceCurrency: "RUB",
-      price: product.pricePerPackRub.toFixed(2),
+      price: product.pricePerPieceRub.toFixed(2),
       availability: "https://schema.org/InStock",
       seller: { "@type": "Organization", name: "ЭЛАР (ELAR.GROUP)" },
     },
@@ -74,7 +74,7 @@ async function ProductCardContent({ params }: ProductPageProps) {
       />
 
       <header className="bg-[#0f172a] text-white border-b border-slate-800 px-4 sm:px-6 py-3">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <div className="max-w-[1720px] mx-auto flex flex-wrap items-center justify-between gap-3">
           <Link href="/" className="flex items-center gap-2.5">
             <span className="w-8 h-8 rounded bg-[#d97706] flex items-center justify-center font-mono font-bold text-sm">
               EL
@@ -93,7 +93,7 @@ async function ProductCardContent({ params }: ProductPageProps) {
         </div>
       </header>
 
-      <main className="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6 flex-1">
+      <main className="max-w-[1720px] w-full mx-auto px-4 sm:px-6 py-6 space-y-6 flex-1">
         <nav className="text-xs font-mono text-[#475569] flex flex-wrap gap-1.5">
           <Link href="/" className="text-[#1d4ed8] hover:underline">
             Терминал подбора
@@ -138,19 +138,31 @@ async function ProductCardContent({ params }: ProductPageProps) {
             <div className="rounded-lg bg-[#f8fafc] border border-[#e2e8f0] p-4 flex flex-wrap items-end justify-between gap-3">
               <div>
                 <div className="text-[11px] font-mono text-[#475569]">
-                  ЦЕНА ЗА 1 УПАКОВКУ (С НДС 22%)
+                  ЦЕНА ЗА 1 ШТУКУ (С НДС 22%)
                 </div>
                 <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-[#0f172a]">
-                  {formatRub(product.pricePerPackRub)} ₽{" "}
+                  {formatRub(product.pricePerPieceRub)} ₽{" "}
                   <span className="text-sm font-normal text-[#475569]">
-                    / уп.
+                    / шт.
                   </span>
                 </div>
                 <div className="text-xs font-mono text-[#475569] mt-1 tabular-nums">
-                  Справочно: ~{product.pricePerPieceRub.toFixed(2)} ₽/шт
+                  Заводская тара: {product.packPieces} шт. ({formatRub(product.pricePerPackRub)} ₽)
                   {product.pricePerKgRub > 0
                     ? ` · ${product.pricePerKgRub.toFixed(0)} ₽/кг`
                     : ""}
+                </div>
+                <div className="flex flex-wrap gap-2 mt-2">
+                  {product.lomonosovQty > 0 && (
+                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono text-xs">
+                      Склад Ломоносов: {product.lomonosovQty.toLocaleString("ru-RU")} шт.
+                    </span>
+                  )}
+                  {product.remoteInStock && (
+                    <span className="px-2 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 font-mono text-xs">
+                      Удаленный склад: в наличии (1–3 дн.)
+                    </span>
+                  )}
                 </div>
               </div>
 

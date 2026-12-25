@@ -28,14 +28,20 @@ async function CatalogContent() {
 
 export default function HomePage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[#0f172a] text-white flex items-center justify-center font-mono text-sm">
-          Загрузка терминала ELAR.GROUP...
-        </div>
-      }
-    >
-      <CatalogContent />
-    </Suspense>
+    <>
+      <h1 className="sr-only">
+        Оптовые поставки крепежа и метизов DIN, ГОСТ, ISO — ELAR.GROUP (с НДС 22%,
+        заказ от 30 000 ₽)
+      </h1>
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#0f172a] text-white flex items-center justify-center font-mono text-sm">
+            Загрузка терминала ELAR.GROUP...
+          </div>
+        }
+      >
+        <CatalogContent />
+      </Suspense>
+    </>
   );
 }

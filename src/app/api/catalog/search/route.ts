@@ -33,6 +33,7 @@ export async function GET(request: NextRequest) {
     const standardQuery = searchParams.get("std") ?? undefined;
     const subtypeRaw = searchParams.get("subtype") ?? "";
     const finishRaw = searchParams.get("finish") ?? "";
+    const materialRaw = searchParams.get("material") ?? "";
 
     const subtypeTokens = subtypeRaw
       .split(",")
@@ -40,6 +41,11 @@ export async function GET(request: NextRequest) {
       .filter(Boolean)
       .slice(0, 8);
     const finishTokens = finishRaw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 8);
+    const materialTokens = materialRaw
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean)
@@ -68,6 +74,7 @@ export async function GET(request: NextRequest) {
       standardQuery,
       subtypeTokens,
       finishTokens,
+      materialTokens,
       limit: 50,
     };
 

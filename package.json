@@ -17,6 +17,7 @@
     "import:warehouse": "tsx src/lib/parser/legacy-warehouse-import.ts",
     "reconcile:warehouse": "tsx src/lib/parser/warehouse-reconcile.ts",
     "canonize:catalog": "tsx src/lib/parser/canonize-catalog.ts",
+    "deduplicate:catalog": "tsx src/lib/parser/deduplicate-catalog.ts",
     "media:generate": "tsx src/lib/media/blueprint-generator.ts",
     "media:yandex": "tsx src/lib/media/yandex-feed-images.ts",
     "bot:orders": "tsx services/telegram-order-bot/index.ts",

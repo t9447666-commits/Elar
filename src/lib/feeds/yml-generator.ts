@@ -45,6 +45,7 @@ export function buildYandexYmlFeed(limitOffers = 25000): string {
         p.pack_pieces AS packPieces,
         p.pack_weight_kg AS packWeightKg,
         p.price_per_pack_rub AS pricePerPackRub,
+        p.price_per_piece_rub AS pricePerPieceRub,
         p.manager_discount_percent AS managerDiscountPercent
       FROM products p
       LEFT JOIN categories c ON c.id = p.category_id
@@ -71,6 +72,7 @@ export function buildYandexYmlFeed(limitOffers = 25000): string {
     packPieces: number;
     packWeightKg: number;
     pricePerPackRub: number;
+    pricePerPieceRub: number;
     managerDiscountPercent: number;
   }>;
 
@@ -103,7 +105,11 @@ export function buildYandexYmlFeed(limitOffers = 25000): string {
 
   for (const p of products) {
     const factor = Math.max(0, 1 - (p.managerDiscountPercent || 0) / 100);
-    const finalPrice = Math.round(p.pricePerPackRub * factor * 100) / 100;
+    const pieceBase =
+      p.pricePerPieceRub > 0
+        ? p.pricePerPieceRub
+        : p.pricePerPackRub / Math.max(1, p.packPieces || 1);
+    const finalPrice = Math.round(pieceBase * factor * 100) / 100;
     if (finalPrice <= 0) continue;
 
     const catId = p.categoryId || categories[0]?.id || 1;
@@ -120,7 +126,7 @@ export function buildYandexYmlFeed(limitOffers = 25000): string {
     chunks.push(`    <name>${escapeXml(p.name)}</name>`);
     chunks.push(`    <vendorCode>${escapeXml(p.sku)}</vendorCode>`);
     chunks.push(
-      "    <sales_notes>Опт ЮЛ/ИП от 30 000 р., кратно уп., с НДС 22%</sales_notes>"
+      "    <sales_notes>Опт ЮЛ/ИП от 30 000 р., цена за 1 шт., с НДС 22%</sales_notes>"
     );
 
     if (p.standardCode) {

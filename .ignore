@@ -1,0 +1,8 @@
+node_modules/
+.next/
+backups/
+data/
+materials/
+*.db
+*.db-wal
+*.db-shm

@@ -1,10 +1,50 @@
 import type { Metadata } from "next";
+import { COMPANY_REQUISITES } from "@/lib/company/requisites";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "ЭЛАР (ELAR.GROUP) — Федеральная B2B-платформа крепежа и метизов",
+  metadataBase: new URL("https://elar.group"),
+  title:
+    "Крепеж и метизы оптом DIN, ГОСТ, ISO — ELAR.GROUP | СПб, Москва, РФ (с НДС 22%)",
   description:
-    "Оптовые поставки крепежа и метизов DIN, ГОСТ, ISO для юридических лиц и ИП с НДС. Минимальный заказ от 30 000 ₽. Самые низкие цены на рынке РФ.",
+    "Федеральная B2B-платформа крепежа и метизов ELAR.GROUP (ООО «Система ресурсов»). Поставки по СПб, ЛО, Москве, МО, СЗФО, ЦФО и промышленным регионам РФ. Только ЮЛ и ИП, заказ от 30 000 ₽ с НДС 22%.",
+  alternates: {
+    canonical: "/",
+  },
+};
+
+const HARDWARE_STORE_LD = {
+  "@context": "https://schema.org",
+  "@type": "HardwareStore",
+  name: `${COMPANY_REQUISITES.brand} (${COMPANY_REQUISITES.shortName})`,
+  url: "https://elar.group",
+  telephone: COMPANY_REQUISITES.phoneDisplay,
+  email: COMPANY_REQUISITES.email,
+  address: {
+    "@type": "PostalAddress",
+    postalCode: "188501",
+    addressCountry: "RU",
+    addressRegion: "Ленинградская область",
+    addressLocality: "Ломоносовский район, тер. Владимировка",
+    streetAddress: "тер. производственно-административная зона Владимировка, зд. 1/1",
+  },
+  openingHoursSpecification: [
+    {
+      "@type": "OpeningHoursSpecification",
+      dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+      opens: "09:00",
+      closes: "19:00",
+    },
+  ],
+  areaServed: [
+    "Санкт-Петербург",
+    "Ленинградская область",
+    "Москва",
+    "Московская область",
+    "СЗФО",
+    "ЦФО",
+    "Россия",
+  ],
 };
 
 export default function RootLayout({
@@ -12,9 +52,24 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const ymId = process.env.NEXT_PUBLIC_YM_ID;
+
   return (
     <html lang="ru" className="h-full antialiased">
       <body className="min-h-full flex flex-col bg-[#f8fafc] text-[#0f172a]">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(HARDWARE_STORE_LD),
+          }}
+        />
+        {ymId ? (
+          <script
+            dangerouslySetInnerHTML={{
+              __html: `(function(m,e,t,r,i,k,a){m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};m[i].l=1*new Date();for(var j=0;j<document.scripts.length;j++){if(document.scripts[j].src===r){return;}}k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)})(window,document,"script","https://mc.yandex.ru/metrika/tag.js","ym");ym(${Number(ymId)},"init",{clickmap:true,trackLinks:true,accurateTrackBounce:true,webvisor:true});`,
+            }}
+          />
+        ) : null}
         {children}
       </body>
     </html>

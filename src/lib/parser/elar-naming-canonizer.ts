@@ -208,14 +208,19 @@ function formatFinishCode(input: CanonizeInput): string {
   if (/медн/i.test(l) || mat.includes("медь")) return "Cu";
 
   if (/flzn|цинк-ламел/i.test(l)) return "flZnnc";
+  if (/кадм|\bкд\b/i.test(l)) return "Кд";
   if (/горяч.*цинк|гор\.?\s*ц|\bhdg\b/i.test(l) || coat.includes("горяч")) return "HDG";
   if (/желт.*цинк|\byzn\b|znж/i.test(l) || coat.includes("желт")) return "YZN";
+  if (/ral\s*\d{4}/i.test(l)) {
+    const ral = /ral\s*(\d{4})/i.exec(l);
+    return ral ? `Zn RAL ${ral[1]}` : "Zn";
+  }
   if (/фосфат/i.test(l) || coat.includes("фосфат")) return "Фосф";
   if (/оксид|черн/i.test(l) || coat.includes("оксид")) return "Окс";
   if (/цинк|\bzn\b|цб|бел\.?\s*цинк/i.test(l) || coat.includes("цинк")) return "Zn";
-  if (/ral\s*\d{4}/i.test(l)) {
-    const ral = /ral\s*(\d{4})/i.exec(l);
-    return ral ? `RAL ${ral[1]}` : "Zn";
+  if (/\bw[1-5]\b/i.test(l)) {
+    const w = /\b(w[1-5])\b/i.exec(l);
+    return w ? w[1].toUpperCase() : "St";
   }
   return "St";
 }
@@ -264,7 +269,46 @@ export function canonizeToElarStandard(input: CanonizeInput): CanonizeResult {
 
   // Формируем размер слитно в русском формате ЭЛАР: М12х50 или 4,2х50
   let sizePart: string | null = null;
-  if (input.diameter) {
+  if (detected.typeLabel === "Хомут") {
+    const clampMatch = /\b(\d{1,3}\s*-\s*\d{1,3}(?:\/\d{1,2})?)\b/.exec(raw);
+    if (clampMatch) {
+      sizePart = clampMatch[1].replace(/\s+/g, "");
+    }
+  } else if (
+    detected.typeLabel === "Уголок крепежный" ||
+    detected.typeLabel === "Пластина крепежная" ||
+    detected.typeLabel === "Опора бруса"
+  ) {
+    const dim3dMatch = /\b(\d{2,3}\s*[хx×]\s*\d{2,3}(?:\s*[хx×]\s*\d{1,3}){1,2})\b/i.exec(raw);
+    if (dim3dMatch) {
+      sizePart = dim3dMatch[1].replace(/\s+/g, "").replace(/[x×]/gi, "х");
+    }
+  }
+
+  if (!sizePart && detected.isThreadMetric) {
+    // 1. Длинномер с мелким/явным шагом резьбы: М 12х1,25х130
+    const fineBoltMatch =
+      /[МM]\s*(\d{1,3})\s*[хx×*]\s*(\d(?:[.,]\d{1,2}))\s*[хx×*]\s*(\d{1,4})\b/i.exec(raw);
+    if (fineBoltMatch) {
+      sizePart = `М${fineBoltMatch[1]}х${formatNumRu(fineBoltMatch[2])}х${fineBoltMatch[3]}`;
+    } else if (!input.lengthMm || input.lengthMm <= 0) {
+      // 2. Гайка с мелким шагом без длины: Гайка М 12х1,25 DIN 934
+      const fineNutMatch =
+        /[МM]\s*(\d{1,3})\s*[хx×*]\s*(0[.,]\d{1,2}|[1-4][.,]\d{1,2})\b/i.exec(raw);
+      if (fineNutMatch) {
+        sizePart = `М${fineNutMatch[1]}х${formatNumRu(fineNutMatch[2])}`;
+      }
+    }
+  }
+
+  if (!sizePart && /тарельчат|din\s*2093|гост\s*3057/i.test(raw)) {
+    const discMatch = /\b(\d{1,3}(?:[.,]\d)?\s*[хx×]\s*\d{1,3}(?:[.,]\d)?\s*[хx×]\s*\d{1,2}(?:[.,]\d{1,2})?)\b/i.exec(raw);
+    if (discMatch) {
+      sizePart = discMatch[1].replace(/\s+/g, "").replace(/\./g, ",").replace(/[x×]/gi, "х");
+    }
+  }
+
+  if (!sizePart && input.diameter) {
     const cleanDiaNum = input.diameter.replace(/^[МM]/i, "").trim();
     const diaRu = formatNumRu(cleanDiaNum);
     const prefix = detected.isThreadMetric ? "М" : "";
@@ -275,22 +319,39 @@ export function canonizeToElarStandard(input: CanonizeInput): CanonizeResult {
     }
   }
 
-  // Дополнительный признак для саморезов (сверло / острый / прессшайба / потай)
+  // Дополнительный признак для саморезов, хомутов и перфорации
   const extraModifiers: string[] = [];
   if (detected.typeLabel === "Саморез" || detected.typeLabel === "Шуруп") {
+    const isRoofRal = /ral\s*\d{4}/i.test(raw) && /\b(?:4[.,]8|5[.,]5|6[.,]3)\s*[хx×]/i.test(raw);
+    if (/кровельн/i.test(raw) || isRoofRal) extraModifiers.push("кровельный");
+    else if (/гкл|гипсокартон/i.test(raw)) extraModifiers.push("ГКЛ");
+    else if (/сэндвич/i.test(raw)) extraModifiers.push("сэндвич");
     if (/прессшайб/i.test(raw)) extraModifiers.push("прессшайба");
     else if (/потай/i.test(raw)) extraModifiers.push("потай");
     if (/сверл|бур/i.test(raw)) extraModifiers.push("сверло");
     else if (/остр/i.test(raw)) extraModifiers.push("острый");
+  } else if (detected.typeLabel === "Хомут") {
+    if (/силов|шарнир/i.test(raw)) extraModifiers.push("силовой");
+    else if (/бабочк/i.test(raw)) extraModifiers.push("бабочка");
+    else if (/червяч/i.test(raw)) extraModifiers.push("червячный");
+    else if (/сантех/i.test(raw)) extraModifiers.push("сантехнический");
+  } else if (
+    detected.typeLabel === "Уголок крепежный" ||
+    detected.typeLabel === "Пластина крепежная"
+  ) {
+    const seriesMatch = /\b(KUR|KUU|KUS|KPL|KP|KU)\b/i.exec(raw);
+    if (seriesMatch) extraModifiers.push(seriesMatch[1].toUpperCase());
   }
 
   // Прочность и твердость (в ЭЛАР пишется через запятую: 8,8 / 10,9 / 200HV)
+  let rawStrength = input.strengthClass?.trim() || null;
+  if (!rawStrength) {
+    const stMatch = /кл\.?\s*пр\.?\s*(\d{1,2}[.,]\d)/i.exec(raw);
+    if (stMatch) rawStrength = stMatch[1];
+  }
   let strengthPart: string | null = null;
-  if (
-    input.strengthClass &&
-    /^\d{1,2}(?:[.,]\d)?$/.test(input.strengthClass.trim())
-  ) {
-    strengthPart = formatNumRu(input.strengthClass.trim());
+  if (rawStrength && /^\d{1,2}(?:[.,]\d)?$/.test(rawStrength)) {
+    strengthPart = formatNumRu(rawStrength);
   }
 
   const hardnessPart = input.hardness ? input.hardness.replace(/\s+/g, "") : null;

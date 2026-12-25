@@ -24,7 +24,7 @@ export default function SizeMatrixGrid({
   onSelectForAnalogs,
 }: SizeMatrixGridProps) {
   const [standardCode, setStandardCode] = useState("all");
-  const [displayUnit, setDisplayUnit] = useState<DisplayUnit>("pack");
+  const [displayUnit, setDisplayUnit] = useState<DisplayUnit>("piece");
   const [matrix, setMatrix] = useState<SizeMatrixDTO | null>(null);
   const [loading, setLoading] = useState(false);
   const [selectedCellProducts, setSelectedCellProducts] = useState<

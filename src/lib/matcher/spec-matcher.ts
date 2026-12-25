@@ -173,6 +173,8 @@ function mapCandidateToDTO(r: CandidateRow): PublicProductDTO {
     pricePerPieceRub: Math.round(r.pricePerPieceRub * factor * 10000) / 10000,
     pricePerKgRub: Math.round(r.pricePerKgRub * factor * 100) / 100,
     inStock: r.benchmarkInStock === 1,
+    lomonosovQty: 0,
+    remoteInStock: r.benchmarkInStock === 1,
     blueprintPath: getBlueprintPath(r.categoryName || r.name),
   };
 }

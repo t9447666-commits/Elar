@@ -49,6 +49,19 @@ function formatRub(val: number): string {
   }).format(val);
 }
 
+const MATERIAL_FILTER_OPTIONS: Array<{
+  id: string;
+  label: string;
+  tokens: string[];
+}> = [
+  { id: "steel", label: "Сталь", tokens: ["сталь", "ст.", "углерод"] },
+  { id: "a2", label: "A2 (нерж.)", tokens: ["a2", "а2", "нерж", "12х18н10т"] },
+  { id: "a4", label: "A4 (кислот.)", tokens: ["a4", "а4", "кислот"] },
+  { id: "brass", label: "Латунь", tokens: ["латун", "л63"] },
+  { id: "alu", label: "Алюминий", tokens: ["алюмин"] },
+  { id: "pa", label: "Полиамид", tokens: ["полиамид", "нейлон", "па6"] },
+];
+
 export default function CaliperTerminal({
   initialProducts,
   categories,
@@ -58,12 +71,19 @@ export default function CaliperTerminal({
   const [query, setQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [selectedDiameter, setSelectedDiameter] = useState("all");
+  const [customDiameter, setCustomDiameter] = useState("");
   const [selectedLengthId, setSelectedLengthId] = useState("all");
   const [exactLengthInput, setExactLengthInput] = useState("");
   const [customStandard, setCustomStandard] = useState("");
+  const [selectedMaterialId, setSelectedMaterialId] = useState<string | null>(
+    null
+  );
+  const [customMaterial, setCustomMaterial] = useState("");
   const [selectedStrengthClass, setSelectedStrengthClass] = useState("all");
+  const [customStrength, setCustomStrength] = useState("");
   const [selectedSubtypeId, setSelectedSubtypeId] = useState<string | null>(null);
   const [selectedFinishId, setSelectedFinishId] = useState<string | null>(null);
+  const [customCoating, setCustomCoating] = useState("");
   const [highStrengthOnly, setHighStrengthOnly] = useState(false);
 
   const contextProfile = useMemo(
@@ -94,12 +114,17 @@ export default function CaliperTerminal({
     query.trim().length > 0 ||
     selectedCategory !== "all" ||
     selectedDiameter !== "all" ||
+    customDiameter.trim().length > 0 ||
     selectedLengthId !== "all" ||
     exactLengthInput.trim().length > 0 ||
     customStandard.trim().length > 0 ||
+    selectedMaterialId !== null ||
+    customMaterial.trim().length > 0 ||
     selectedStrengthClass !== "all" ||
+    customStrength.trim().length > 0 ||
     selectedSubtypeId !== null ||
     selectedFinishId !== null ||
+    customCoating.trim().length > 0 ||
     highStrengthOnly;
 
   const products = hasFilters ? filteredProducts : initialProducts;
@@ -113,11 +138,16 @@ export default function CaliperTerminal({
   function handleSelectCategory(slug: string) {
     setSelectedCategory(slug);
     setSelectedDiameter("all");
+    setCustomDiameter("");
     setSelectedLengthId("all");
     setExactLengthInput("");
+    setSelectedMaterialId(null);
+    setCustomMaterial("");
     setSelectedStrengthClass("all");
+    setCustomStrength("");
     setSelectedSubtypeId(null);
     setSelectedFinishId(null);
+    setCustomCoating("");
     setActiveAnalogTarget(slug === "all" ? (initialProducts[0] ?? null) : null);
   }
 
@@ -130,7 +160,11 @@ export default function CaliperTerminal({
     const isTextTyping =
       query.trim().length > 0 ||
       customStandard.trim().length > 0 ||
-      exactLengthInput.trim().length > 0;
+      customDiameter.trim().length > 0 ||
+      exactLengthInput.trim().length > 0 ||
+      customMaterial.trim().length > 0 ||
+      customCoating.trim().length > 0 ||
+      customStrength.trim().length > 0;
     const delayMs = isTextTyping ? 180 : 0;
 
     const controller = new AbortController();
@@ -147,11 +181,18 @@ export default function CaliperTerminal({
         const finChip = contextProfile.finishChips.find(
           (c) => c.id === selectedFinishId
         );
+        const matChip = MATERIAL_FILTER_OPTIONS.find(
+          (m) => m.id === selectedMaterialId
+        );
 
         const sp = new URLSearchParams();
         if (query.trim()) sp.set("q", query.trim());
         if (selectedCategory !== "all") sp.set("category", selectedCategory);
-        if (selectedDiameter !== "all") sp.set("diameter", selectedDiameter);
+        if (customDiameter.trim()) {
+          sp.set("diameter", customDiameter.trim());
+        } else if (selectedDiameter !== "all") {
+          sp.set("diameter", selectedDiameter);
+        }
         if (exactLengthInput.trim() && contextProfile.showLength) {
           sp.set("lenExact", exactLengthInput.trim());
         } else {
@@ -159,11 +200,23 @@ export default function CaliperTerminal({
           if (lenRange?.max !== undefined) sp.set("lenMax", String(lenRange.max));
         }
         if (customStandard.trim()) sp.set("std", customStandard.trim());
-        if (selectedStrengthClass !== "all") {
+        if (customStrength.trim()) {
+          sp.set("strength", customStrength.trim());
+        } else if (selectedStrengthClass !== "all") {
           sp.set("strength", selectedStrengthClass);
         }
         if (subChip) sp.set("subtype", subChip.tokens.join(","));
-        if (finChip) sp.set("finish", finChip.tokens.join(","));
+
+        const finishList: string[] = [];
+        if (finChip) finishList.push(...finChip.tokens);
+        if (customCoating.trim()) finishList.push(customCoating.trim());
+        if (finishList.length > 0) sp.set("finish", finishList.join(","));
+
+        const materialList: string[] = [];
+        if (matChip) materialList.push(...matChip.tokens);
+        if (customMaterial.trim()) materialList.push(customMaterial.trim());
+        if (materialList.length > 0) sp.set("material", materialList.join(","));
+
         if (highStrengthOnly) sp.set("hs", "1");
 
         const res = await fetch(`/api/catalog/search?${sp.toString()}`, {
@@ -202,12 +255,17 @@ export default function CaliperTerminal({
     query,
     selectedCategory,
     selectedDiameter,
+    customDiameter,
     selectedLengthId,
     exactLengthInput,
     customStandard,
+    selectedMaterialId,
+    customMaterial,
     selectedStrengthClass,
+    customStrength,
     selectedSubtypeId,
     selectedFinishId,
+    customCoating,
     highStrengthOnly,
     hasFilters,
     contextProfile,
@@ -311,7 +369,7 @@ export default function CaliperTerminal({
     <div className="min-h-screen flex flex-col bg-[#f8fafc] text-[#0f172a] overflow-x-clip">
       {/* 1. Приборная панель шапки */}
       <header className="bg-[#0f172a] text-white border-b border-[#1e293b]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="max-w-[1720px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-md bg-[#d97706] flex items-center justify-center font-mono font-bold text-white text-base shadow-inner">
               EL
@@ -383,7 +441,7 @@ export default function CaliperTerminal({
 
       {/* 2. Цифровой Штангенциркуль и Супер-Поисковик */}
       <section className="bg-[#0f172a] text-white border-b border-slate-800 pb-5 pt-4 [overflow-anchor:none]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-3.5">
+        <div className="max-w-[1720px] mx-auto px-4 sm:px-6 space-y-3.5">
           {/* Командная строка супер-поиска */}
           <div className="relative">
             <div className="flex items-center bg-[#1e293b] border border-slate-600 focus-within:border-[#d97706] rounded-lg px-3.5 py-2.5 shadow-lg transition-colors">
@@ -469,48 +527,13 @@ export default function CaliperTerminal({
             })}
           </div>
 
-          {/* Шкала Цифрового Штангенциркуля (Фиксированная симметричная панель — 0 прыжков) */}
-          <div className="rounded-lg bg-[#111827] border border-slate-700/80 p-3 flex flex-col justify-between gap-2 lg:h-[252px]">
-            {/* Полоса 1: Заголовок + Диаметры */}
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-mono text-slate-300">
-                  <span className="w-2 h-2 rounded-full bg-[#d97706]" />
-                  {contextProfile.title.toUpperCase()} · {contextProfile.diameterUnitLabel}
-                </div>
-                <div className="text-xs font-mono text-amber-400 tabular-nums">
-                  {selectedDiameter === "all"
-                    ? "ВСЕ ДИАМЕТРЫ"
-                    : `ФИКСАТОР: Ø ${selectedDiameter}`}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
-                {displayedDiameters.map((d) => {
-                  const active = selectedDiameter === d;
-                  return (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => setSelectedDiameter(d)}
-                      className={`shrink-0 px-2.5 py-1 rounded font-mono text-xs transition-colors border ${
-                        active
-                          ? "bg-[#d97706] text-white border-amber-400 font-bold shadow"
-                          : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
-                      }`}
-                    >
-                      {d === "all" ? "ВСЕ" : d}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Полоса 2: Тип / Стандарт + ручной ввод */}
-            <div className="pt-1.5 border-t border-slate-800 flex items-center justify-between gap-2">
+          {/* Шкала Цифрового Штангенциркуля (6-строчный блок фильтров) */}
+          <div className="rounded-lg bg-[#111827] border border-slate-700/80 p-3 flex flex-col gap-2">
+            {/* 1. Стандарт + ручной ввод */}
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 overflow-x-auto min-w-0">
-                <span className="shrink-0 text-[11px] font-mono text-slate-400 mr-0.5">
-                  ТИП / СТАНДАРТ:
+                <span className="shrink-0 text-[11px] font-mono text-slate-400 mr-0.5 w-28">
+                  1. СТАНДАРТ:
                 </span>
                 {contextProfile.subtypeChips.length > 0 ? (
                   contextProfile.subtypeChips.map((chip) => {
@@ -543,79 +566,51 @@ export default function CaliperTerminal({
                 value={customStandard}
                 onChange={(e) => setCustomStandard(e.target.value)}
                 placeholder="Свой: DIN 933, ГОСТ..."
-                className="shrink-0 px-2.5 py-1 rounded text-xs font-mono bg-[#0f172a] text-white placeholder-slate-500 border border-slate-700 focus:border-amber-500 focus:outline-none w-44 sm:w-48"
+                className="shrink-0 px-2.5 py-1 rounded text-xs font-mono bg-[#0f172a] text-white placeholder-slate-500 border border-slate-700 focus:border-amber-500 focus:outline-none w-40 sm:w-48"
               />
             </div>
 
-            {/* Полоса 3: Класс прочности + Высокопрочка */}
+            {/* 2. Диаметр + ручной ввод */}
             <div className="pt-1.5 border-t border-slate-800 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 overflow-x-auto min-w-0">
-                <span className="shrink-0 text-[11px] font-mono text-slate-400 mr-0.5">
-                  КЛАСС ПРОЧНОСТИ:
+                <span className="shrink-0 text-[11px] font-mono text-slate-400 mr-0.5 w-28">
+                  2. ДИАМЕТР:
                 </span>
-                {contextProfile.showStrengthClasses ? (
-                  <>
+                {displayedDiameters.map((d) => {
+                  const active = !customDiameter.trim() && selectedDiameter === d;
+                  return (
                     <button
+                      key={d}
                       type="button"
-                      onClick={() => setSelectedStrengthClass("all")}
-                      className={`shrink-0 px-2 py-1 rounded font-mono text-xs border transition-colors ${
-                        selectedStrengthClass === "all"
-                          ? "bg-[#d97706] text-white border-amber-400 font-semibold"
+                      onClick={() => {
+                        setCustomDiameter("");
+                        setSelectedDiameter(d);
+                      }}
+                      className={`shrink-0 px-2.5 py-1 rounded font-mono text-xs transition-colors border ${
+                        active
+                          ? "bg-[#d97706] text-white border-amber-400 font-bold shadow"
                           : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
                       }`}
                     >
-                      Все
+                      {d === "all" ? "ВСЕ" : d}
                     </button>
-                    {STRENGTH_CLASS_OPTIONS.map((sc) => {
-                      const active = selectedStrengthClass === sc.value;
-                      return (
-                        <button
-                          key={sc.value}
-                          type="button"
-                          onClick={() =>
-                            setSelectedStrengthClass(active ? "all" : sc.value)
-                          }
-                          className={`shrink-0 px-2.5 py-1 rounded font-mono text-xs border transition-colors ${
-                            active
-                              ? "bg-[#d97706] text-white border-amber-400 font-bold"
-                              : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
-                          }`}
-                        >
-                          {sc.label}
-                        </button>
-                      );
-                    })}
-                  </>
-                ) : (
-                  <span className="shrink-0 text-xs font-mono text-slate-500">
-                    Не применяется для этой группы
-                  </span>
-                )}
+                  );
+                })}
               </div>
-
-              <button
-                type="button"
-                onClick={() => setHighStrengthOnly((v) => !v)}
-                className={`shrink-0 px-3 py-1 rounded font-mono text-xs border transition-colors flex items-center gap-1.5 ${
-                  highStrengthOnly
-                    ? "bg-amber-600 text-white border-amber-400 font-semibold"
-                    : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-amber-500/50"
-                }`}
-              >
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    highStrengthOnly ? "bg-white" : "bg-amber-500"
-                  }`}
-                />
-                Высокопроч. (8.8–12.9, HV)
-              </button>
+              <input
+                type="text"
+                value={customDiameter}
+                onChange={(e) => setCustomDiameter(e.target.value)}
+                placeholder="Свой: М12, 10..."
+                className="shrink-0 px-2.5 py-1 rounded text-xs font-mono bg-[#0f172a] text-white placeholder-slate-500 border border-slate-700 focus:border-amber-500 focus:outline-none w-40 sm:w-48"
+              />
             </div>
 
-            {/* Полоса 4: Длина (пресеты + точный ввод) */}
+            {/* 3. Длина + ручной ввод */}
             <div className="pt-1.5 border-t border-slate-800 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 overflow-x-auto min-w-0">
-                <span className="shrink-0 text-[11px] font-mono text-slate-400 mr-0.5">
-                  ДЛИНА:
+                <span className="shrink-0 text-[11px] font-mono text-slate-400 mr-0.5 w-28">
+                  3. ДЛИНА:
                 </span>
                 {contextProfile.showLength ? (
                   contextProfile.lengthPresets.map((lr) => {
@@ -654,41 +649,164 @@ export default function CaliperTerminal({
                 value={exactLengthInput}
                 onChange={(e) => setExactLengthInput(e.target.value)}
                 placeholder={contextProfile.showLength ? "Точно, мм" : "— мм"}
-                className="shrink-0 px-2 py-1 rounded font-mono text-xs bg-[#0f172a] text-white placeholder-slate-500 border border-slate-700 focus:border-blue-400 focus:outline-none w-28 disabled:opacity-40"
+                className="shrink-0 px-2.5 py-1 rounded font-mono text-xs bg-[#0f172a] text-white placeholder-slate-500 border border-slate-700 focus:border-blue-400 focus:outline-none w-40 sm:w-48 disabled:opacity-40"
               />
             </div>
 
-            {/* Полоса 5: Покрытие / Сталь */}
-            <div className="pt-1.5 border-t border-slate-800 flex items-center gap-1.5 overflow-x-auto">
-              <span className="shrink-0 text-[11px] font-mono text-slate-400 mr-0.5">
-                ПОКРЫТИЕ:
-              </span>
-              {contextProfile.finishChips.map((chip) => {
-                const active = selectedFinishId === chip.id;
-                return (
-                  <button
-                    key={chip.id}
-                    type="button"
-                    onClick={() =>
-                      setSelectedFinishId(active ? null : chip.id)
-                    }
-                    className={`shrink-0 px-2 py-1 rounded font-mono text-xs border transition-colors ${
-                      active
-                        ? "bg-emerald-700 text-white border-emerald-400"
-                        : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
+            {/* 4. Материал + ручной ввод */}
+            <div className="pt-1.5 border-t border-slate-800 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto min-w-0">
+                <span className="shrink-0 text-[11px] font-mono text-slate-400 mr-0.5 w-28">
+                  4. МАТЕРИАЛ:
+                </span>
+                {MATERIAL_FILTER_OPTIONS.map((mat) => {
+                  const active = selectedMaterialId === mat.id;
+                  return (
+                    <button
+                      key={mat.id}
+                      type="button"
+                      onClick={() =>
+                        setSelectedMaterialId(active ? null : mat.id)
+                      }
+                      className={`shrink-0 px-2.5 py-1 rounded font-mono text-xs border transition-colors ${
+                        active
+                          ? "bg-cyan-700 text-white border-cyan-400"
+                          : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
+                      }`}
+                    >
+                      {mat.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <input
+                type="text"
+                value={customMaterial}
+                onChange={(e) => setCustomMaterial(e.target.value)}
+                placeholder="Свой: 40Х, 09Г2С..."
+                className="shrink-0 px-2.5 py-1 rounded text-xs font-mono bg-[#0f172a] text-white placeholder-slate-500 border border-slate-700 focus:border-cyan-400 focus:outline-none w-40 sm:w-48"
+              />
+            </div>
+
+            {/* 5. Покрытие + ручной ввод */}
+            <div className="pt-1.5 border-t border-slate-800 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto min-w-0">
+                <span className="shrink-0 text-[11px] font-mono text-slate-400 mr-0.5 w-28">
+                  5. ПОКРЫТИЕ:
+                </span>
+                {contextProfile.finishChips.map((chip) => {
+                  const active = selectedFinishId === chip.id;
+                  return (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() =>
+                        setSelectedFinishId(active ? null : chip.id)
+                      }
+                      className={`shrink-0 px-2 py-1 rounded font-mono text-xs border transition-colors ${
+                        active
+                          ? "bg-emerald-700 text-white border-emerald-400"
+                          : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
+                      }`}
+                    >
+                      {chip.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <input
+                type="text"
+                value={customCoating}
+                onChange={(e) => setCustomCoating(e.target.value)}
+                placeholder="Своё: Цинк, Кд, RAL..."
+                className="shrink-0 px-2.5 py-1 rounded text-xs font-mono bg-[#0f172a] text-white placeholder-slate-500 border border-slate-700 focus:border-emerald-400 focus:outline-none w-40 sm:w-48"
+              />
+            </div>
+
+            {/* 6. Класс прочности + Высокопрочка + ручной ввод */}
+            <div className="pt-1.5 border-t border-slate-800 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto min-w-0">
+                <span className="shrink-0 text-[11px] font-mono text-slate-400 mr-0.5 w-28">
+                  6. ПРОЧНОСТЬ:
+                </span>
+                {contextProfile.showStrengthClasses ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomStrength("");
+                        setSelectedStrengthClass("all");
+                      }}
+                      className={`shrink-0 px-2 py-1 rounded font-mono text-xs border transition-colors ${
+                        !customStrength.trim() && selectedStrengthClass === "all"
+                          ? "bg-[#d97706] text-white border-amber-400 font-semibold"
+                          : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
+                      }`}
+                    >
+                      Все
+                    </button>
+                    {STRENGTH_CLASS_OPTIONS.map((sc) => {
+                      const active =
+                        !customStrength.trim() &&
+                        selectedStrengthClass === sc.value;
+                      return (
+                        <button
+                          key={sc.value}
+                          type="button"
+                          onClick={() => {
+                            setCustomStrength("");
+                            setSelectedStrengthClass(active ? "all" : sc.value);
+                          }}
+                          className={`shrink-0 px-2.5 py-1 rounded font-mono text-xs border transition-colors ${
+                            active
+                              ? "bg-[#d97706] text-white border-amber-400 font-bold"
+                              : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
+                          }`}
+                        >
+                          {sc.label}
+                        </button>
+                      );
+                    })}
+                  </>
+                ) : (
+                  <span className="shrink-0 text-xs font-mono text-slate-500">
+                    Не применяется для этой группы
+                  </span>
+                )}
+              </div>
+
+              <div className="shrink-0 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setHighStrengthOnly((v) => !v)}
+                  className={`shrink-0 px-2.5 py-1 rounded font-mono text-xs border transition-colors flex items-center gap-1.5 ${
+                    highStrengthOnly
+                      ? "bg-amber-600 text-white border-amber-400 font-semibold"
+                      : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-amber-500/50"
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      highStrengthOnly ? "bg-white" : "bg-amber-500"
                     }`}
-                  >
-                    {chip.label}
-                  </button>
-                );
-              })}
+                  />
+                  Высокопроч.
+                </button>
+                <input
+                  type="text"
+                  value={customStrength}
+                  onChange={(e) => setCustomStrength(e.target.value)}
+                  placeholder="Свой: 10.9, HV..."
+                  className="shrink-0 px-2.5 py-1 rounded text-xs font-mono bg-[#0f172a] text-white placeholder-slate-500 border border-slate-700 focus:border-amber-500 focus:outline-none w-32 sm:w-36"
+                />
+              </div>
             </div>
           </div>
         </div>
       </section>
 
       {/* 3. Основная рабочая область: Выдача + Чертеж/Аналоги + Паллета */}
-      <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start flex-1 [overflow-anchor:none]">
+      <main className="max-w-[1720px] w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start flex-1 [overflow-anchor:none]">
         {/* Левая колонка: Таблица позиций или Шахматка размеров */}
         <div className="lg:col-span-8 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -820,7 +938,7 @@ export default function CaliperTerminal({
                             </span>
                           )}
                           <span className="font-mono">
-                            Упаковка:{" "}
+                            Тара:{" "}
                             <strong className="text-[#0f172a]">
                               {item.packPieces} шт
                             </strong>
@@ -828,6 +946,16 @@ export default function CaliperTerminal({
                               ? ` · ${item.packWeightKg} кг`
                               : ""}
                           </span>
+                          {item.lomonosovQty > 0 && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono text-[11px]">
+                              Склад Ломоносов: {item.lomonosovQty.toLocaleString("ru-RU")} шт.
+                            </span>
+                          )}
+                          {item.remoteInStock && (
+                            <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 font-mono text-[11px]">
+                              Удаленный склад: в наличии (1–3 дн.)
+                            </span>
+                          )}
                           <button
                             type="button"
                             onClick={() => loadAnalogsFor(item)}
@@ -841,17 +969,17 @@ export default function CaliperTerminal({
                         </div>
                       </div>
 
-                      {/* Цена и кнопка в паллету */}
+                      {/* Цена за 1 шт. (Гибрид 1Б) и кнопка в паллету */}
                       <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 border-t sm:border-t-0 pt-2.5 sm:pt-0 border-slate-100">
                         <div className="text-left sm:text-right">
                           <div className="font-mono font-bold text-base sm:text-lg text-[#0f172a] tabular-nums">
-                            {formatRub(item.pricePerPackRub)} ₽{" "}
+                            {formatRub(item.pricePerPieceRub)} ₽{" "}
                             <span className="text-xs font-normal text-[#475569]">
-                              / уп.
+                              / шт.
                             </span>
                           </div>
                           <div className="text-[11px] font-mono text-[#475569] tabular-nums">
-                            ~{item.pricePerPieceRub.toFixed(2)} ₽/шт
+                            Тара {item.packPieces} шт: {formatRub(item.pricePerPackRub)} ₽
                             {item.pricePerKgRub > 0
                               ? ` · ${item.pricePerKgRub.toFixed(0)} ₽/кг`
                               : ""}

@@ -25,6 +25,8 @@ export interface PublicProductDTO {
   pricePerPieceRub: number;
   pricePerKgRub: number;
   inStock: boolean;
+  lomonosovQty: number;
+  remoteInStock: boolean;
   blueprintPath: string;
 }
 
@@ -67,6 +69,7 @@ interface RawProductRow {
   pricePerKgRub: number;
   managerDiscountPercent: number;
   benchmarkInStock: number;
+  lomonosovQty: number;
 }
 
 function mapProductRow(r: RawProductRow): PublicProductDTO {
@@ -104,7 +107,9 @@ function mapProductRow(r: RawProductRow): PublicProductDTO {
     pricePerPackRub: Math.round(r.pricePerPackRub * factor * 100) / 100,
     pricePerPieceRub: Math.round(r.pricePerPieceRub * factor * 10000) / 10000,
     pricePerKgRub: Math.round(r.pricePerKgRub * factor * 100) / 100,
-    inStock: r.benchmarkInStock === 1,
+    inStock: r.benchmarkInStock === 1 || (r.lomonosovQty ?? 0) > 0,
+    lomonosovQty: Math.round((r.lomonosovQty ?? 0) * 100) / 100,
+    remoteInStock: r.benchmarkInStock === 1,
     blueprintPath: getBlueprintPath(r.name, r.categoryName),
   };
 }
@@ -134,7 +139,8 @@ const BASE_SELECT = `
     p.price_per_piece_rub AS pricePerPieceRub,
     p.price_per_kg_rub AS pricePerKgRub,
     p.manager_discount_percent AS managerDiscountPercent,
-    p.benchmark_in_stock AS benchmarkInStock
+    p.benchmark_in_stock AS benchmarkInStock,
+    COALESCE((SELECT SUM(ws.qty_available) FROM warehouse_stock ws WHERE ws.product_id = p.id AND ws.qty_available > 0), 0) AS lomonosovQty
   FROM products p
   LEFT JOIN categories c ON c.id = p.category_id
   LEFT JOIN standards s ON s.id = p.standard_id
@@ -215,6 +221,7 @@ export interface SearchProductsParams {
   standardQuery?: string;
   subtypeTokens?: string[];
   finishTokens?: string[];
+  materialTokens?: string[];
   limit?: number;
 }
 
@@ -318,6 +325,18 @@ function buildSearchWhereClause(
     for (const tok of params.finishTokens) {
       const pat = `%${tok.toLowerCase()}%`;
       args.push(pat, pat);
+    }
+  }
+
+  if (params.materialTokens && params.materialTokens.length > 0) {
+    const orParts = params.materialTokens.map(
+      () =>
+        "(p.search_text LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(COALESCE(p.material, '')) LIKE ?)"
+    );
+    where.push(`(${orParts.join(" OR ")})`);
+    for (const tok of params.materialTokens) {
+      const pat = `%${tok.toLowerCase()}%`;
+      args.push(pat, pat, pat);
     }
   }
 
