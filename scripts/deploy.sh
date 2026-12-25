@@ -50,7 +50,7 @@ npm run build
 
 if command -v pm2 >/dev/null 2>&1; then
   echo "🔄 pm2 restart..."
-  pm2 restart elar || pm2 restart all
+  pm2 restart elar-web elar-telegram-bot || pm2 restart all
   pm2 status
 else
   echo "⚠️ pm2 не найден, перезапустите процесс вручную"
