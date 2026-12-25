@@ -44,10 +44,11 @@ export function getMessengerLinks(messageText: string) {
 
   const tgSep = tgBase.includes("?") ? "&" : "?";
   const waSep = waBase.includes("?") ? "&" : "?";
+  const maxSep = maxBase.includes("?") ? "&" : "?";
 
   return {
     telegram: `${tgBase}${tgSep}text=${encoded}`,
     whatsapp: `${waBase}${waSep}text=${encoded}`,
-    max: maxBase,
+    max: `${maxBase}${maxSep}text=${encoded}`,
   };
 }

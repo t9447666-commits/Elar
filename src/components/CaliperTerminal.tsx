@@ -112,6 +112,7 @@ export default function CaliperTerminal({
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const [expandedAnalogSku, setExpandedAnalogSku] = useState<string | null>(null);
+  const [maxCopiedToast, setMaxCopiedToast] = useState(false);
 
   const activeFiltersCount =
     (selectedCategory !== "all" ? 1 : 0) +
@@ -388,14 +389,28 @@ export default function CaliperTerminal({
     return cat?.blueprintPath ?? "/images/blueprints/bolty.svg";
   }, [activeAnalogTarget, categories, selectedCategory]);
 
-  const messengerLinks = useMemo(() => {
-    const msg = buildPalletMessageText(
-      cartSummary.items,
-      cartSummary.totalRub,
-      cartSummary.totalWeightKg
-    );
-    return getMessengerLinks(msg);
-  }, [cartSummary.items, cartSummary.totalRub, cartSummary.totalWeightKg]);
+  const palletMessageText = useMemo(
+    () =>
+      buildPalletMessageText(
+        cartSummary.items,
+        cartSummary.totalRub,
+        cartSummary.totalWeightKg
+      ),
+    [cartSummary.items, cartSummary.totalRub, cartSummary.totalWeightKg]
+  );
+
+  const messengerLinks = useMemo(
+    () => getMessengerLinks(palletMessageText),
+    [palletMessageText]
+  );
+
+  function handleMaxClick() {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(palletMessageText).catch(() => {});
+      setMaxCopiedToast(true);
+      setTimeout(() => setMaxCopiedToast(false), 3500);
+    }
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f8fafc] text-[#0f172a] overflow-x-clip">
@@ -1340,11 +1355,17 @@ export default function CaliperTerminal({
                   href={messengerLinks.max}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={handleMaxClick}
                   className="py-1.5 rounded bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 text-center transition-colors"
                 >
                   MAX
                 </a>
               </div>
+              {maxCopiedToast && (
+                <div className="text-[11px] font-mono text-indigo-300 text-center bg-indigo-950/60 border border-indigo-500/30 rounded py-1 px-2">
+                  Список скопирован — вставьте в чат MAX
+                </div>
+              )}
             </div>
 
             {checkoutNotice && (
@@ -1647,11 +1668,17 @@ export default function CaliperTerminal({
                 href={messengerLinks.max}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={handleMaxClick}
                 className="py-2 rounded bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 text-center"
               >
                 MAX
               </a>
             </div>
+            {maxCopiedToast && (
+              <div className="text-[11px] font-mono text-indigo-300 text-center bg-indigo-950/60 border border-indigo-500/30 rounded py-1.5 px-2">
+                Список скопирован — вставьте в чат MAX
+              </div>
+            )}
           </div>
         </div>
       )}
