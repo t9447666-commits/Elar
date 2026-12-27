@@ -72,9 +72,11 @@ npm run build
 
 if command -v pm2 >/dev/null 2>&1; then
   echo "🔄 Бесшовная перезагрузка PM2 (cluster reload)..."
-  if pm2 describe elar-web >/dev/null 2>&1; then
-    pm2 reload deploy/ecosystem.config.cjs --only elar-web --update-env || pm2 reload elar-web --update-env
+  IS_CLUSTER="$(pm2 jlist 2>/dev/null | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); const p=d.find(x=>x.name==='elar-web'); console.log(p&&p.pm2_env&&p.pm2_env.exec_mode==='cluster_mode'?'1':'0')" 2>/dev/null || echo '0')"
+  if [ "$IS_CLUSTER" = "1" ]; then
+    pm2 reload elar-web --update-env
   else
+    pm2 delete elar-web >/dev/null 2>&1 || true
     pm2 start deploy/ecosystem.config.cjs --only elar-web
   fi
   pm2 restart elar-telegram-bot --update-env 2>/dev/null || true
