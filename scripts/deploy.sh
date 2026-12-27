@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 REMOTE="${ELAR_SSH_HOST:-odmin@192.167.23.26}"
 PORT="${ELAR_SSH_PORT:-22}"
 
-echo "=== Деплой ELAR 2.0 на $REMOTE ==="
+echo "=== Бесшовный деплой ELAR 2.0 на $REMOTE ==="
 
 # 1. Локальная проверка целостности
 bash "$ROOT_DIR/scripts/check.sh"
@@ -13,18 +13,15 @@ bash "$ROOT_DIR/scripts/check.sh"
 # 2. Проверка SSH-доступа без пароля
 if ! ssh -o BatchMode=yes -o ConnectTimeout=5 -p "$PORT" "$REMOTE" "echo 'SSH OK'" >/dev/null 2>&1; then
   echo "❌ Нет доступа по SSH-ключу к $REMOTE."
-  echo "Выполните один раз в терминале:"
-  echo "  ssh-copy-id -i ~/.ssh/id_ed25519.pub -p $PORT $REMOTE"
   exit 1
 fi
 
-# 3. Удалённый деплой
-ssh -p "$PORT" "$REMOTE" bash -s <<'EOF'
+# 3. Удалённый атомарный деплой (Zero-Downtime + Shadow Staging + Auto-Rollback)
+ssh -o BatchMode=yes -p "$PORT" "$REMOTE" bash -s <<'EOF'
 set -euo pipefail
 
-# Поиск директории проекта
 APP_DIR=""
-for candidate in "$HOME/ELAR" "$HOME/elar" "/var/www/elar" "/opt/elar"; do
+for candidate in "/var/www/elar" "$HOME/ELAR" "$HOME/elar" "/opt/elar"; do
   if [ -f "$candidate/package.json" ]; then
     APP_DIR="$candidate"
     break
@@ -39,22 +36,73 @@ fi
 echo "📂 Директория: $APP_DIR"
 cd "$APP_DIR"
 
-echo "⬇️ git pull..."
-git pull origin main
+PREV_COMMIT="$(git rev-parse HEAD)"
 
-echo "📦 npm install..."
-npm install --no-audit --no-fund
+# Теневой слепок рабочего билда до любых изменений
+if [ -d ".next" ]; then
+  echo "🛡️ Создание теневой копии рабочего билда (.next_safe_backup)..."
+  rm -rf .next_safe_backup
+  cp -a .next .next_safe_backup
+fi
 
-echo "🏗️ npm run build..."
+rollback() {
+  echo "🚨 [АВТО-ОТКАТ] Сбой деплоя! Восстанавливаю $PREV_COMMIT и прежний билд..."
+  git reset --hard "$PREV_COMMIT" || true
+  if [ -d ".next_safe_backup" ]; then
+    rm -rf .next
+    mv .next_safe_backup .next
+  fi
+  if command -v pm2 >/dev/null 2>&1; then
+    pm2 reload elar-web --update-env 2>/dev/null || pm2 restart elar-web 2>/dev/null || true
+  fi
+  exit 1
+}
+
+trap rollback ERR
+
+echo "⬇️ Синхронизация кода с origin/main..."
+GIT_TERMINAL_PROMPT=0 git fetch origin main
+git reset --hard origin/main
+
+echo "📦 Установка зависимостей..."
+npm ci --no-audit --no-fund 2>/dev/null || npm install --no-audit --no-fund
+
+echo "🏗️ Сборка новой версии (текущий сайт продолжает работу)..."
 npm run build
 
 if command -v pm2 >/dev/null 2>&1; then
-  echo "🔄 pm2 restart..."
-  pm2 restart elar-web elar-telegram-bot || pm2 restart all
-  pm2 status
+  echo "🔄 Бесшовная перезагрузка PM2 (cluster reload)..."
+  if pm2 describe elar-web >/dev/null 2>&1; then
+    pm2 reload deploy/ecosystem.config.cjs --only elar-web --update-env || pm2 reload elar-web --update-env
+  else
+    pm2 start deploy/ecosystem.config.cjs --only elar-web
+  fi
+  pm2 restart elar-telegram-bot --update-env 2>/dev/null || true
+  pm2 save >/dev/null 2>&1 || true
 else
-  echo "⚠️ pm2 не найден, перезапустите процесс вручную"
+  echo "❌ pm2 не найден на сервере"
+  rollback
 fi
 
-echo "✅ Деплой завершён успешно!"
+echo "🩺 Health Check (http://127.0.0.1:3000/, до 15 сек)..."
+READY=0
+for i in $(seq 1 15); do
+  CODE="$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:3000/ || echo '000')"
+  if [ "$CODE" = "200" ] || [ "$CODE" = "307" ] || [ "$CODE" = "308" ]; then
+    READY=1
+    echo "✓ Health Check пройден (HTTP $CODE на попытке $i)."
+    break
+  fi
+  sleep 1
+done
+
+if [ "$READY" -ne 1 ]; then
+  echo "❌ Health Check не пройден за 15 секунд."
+  rollback
+fi
+
+trap - ERR
+rm -rf .next_safe_backup
+pm2 status
+echo "✅ Бесшовный деплой ELAR завершён успешно (коммит $(git rev-parse --short HEAD))."
 EOF
