@@ -47,6 +47,9 @@ export default function AboutPage() {
             <Link href="/" className="text-slate-300 hover:text-white">
               Каталог-терминал
             </Link>
+            <Link href="/spravochnik" className="text-slate-300 hover:text-white">
+              Справочник
+            </Link>
             <Link href="/contacts" className="text-slate-300 hover:text-white">
               Контакты и реквизиты
             </Link>

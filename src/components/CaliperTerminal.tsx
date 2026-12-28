@@ -492,6 +492,12 @@ export default function CaliperTerminal({
             <span className="hidden sm:inline-block px-2.5 py-1 rounded bg-[#1e293b] text-amber-400 border border-slate-700">
               ОТ 30 000 ₽ · КРАТНО УПАКОВКАМ
             </span>
+            <Link
+              href="/spravochnik"
+              className="px-2 sm:px-2.5 py-1 rounded bg-[#1e293b] hover:bg-slate-700 text-slate-200 hover:text-amber-400 border border-slate-700 transition-colors text-[11px] sm:text-xs"
+            >
+              Справочник
+            </Link>
             <a
               href={COMPANY_REQUISITES.phoneHref}
               className="px-2 sm:px-2.5 py-1 rounded bg-[#1e293b] hover:bg-slate-700 text-white border border-slate-700 transition-colors text-[11px] sm:text-xs"

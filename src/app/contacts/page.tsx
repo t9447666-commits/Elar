@@ -35,6 +35,9 @@ export default function ContactsPage() {
             <Link href="/" className="text-slate-300 hover:text-white">
               Каталог-терминал
             </Link>
+            <Link href="/spravochnik" className="text-slate-300 hover:text-white">
+              Справочник
+            </Link>
             <Link href="/about" className="text-slate-300 hover:text-white">
               О компании
             </Link>

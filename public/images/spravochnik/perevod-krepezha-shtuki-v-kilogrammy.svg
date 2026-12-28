@@ -1,0 +1,47 @@
+<svg viewBox="0 0 800 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Схема формулы перевода крепежа из штук в килограммы с полем допуска 3–5 процентов и кратностью упаковки — ELAR.GROUP">
+  <title>Схема пересчёта крепежа шт ↔ кг с учётом допуска и кратности тары — ELAR.GROUP</title>
+  <desc>Алгоритм перевода проектного количества в оптовую закупку: теоретический вес, технологический допуск ±3–5% и округление до заводской коробки.</desc>
+  <defs>
+    <pattern id="elar-grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1e293b" stroke-width="0.6"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="360" fill="#0f172a"/>
+  <rect width="800" height="360" fill="url(#elar-grid)"/>
+  <rect x="12" y="12" width="776" height="336" rx="6" fill="none" stroke="#334155" stroke-width="1.2"/>
+
+  <text x="40" y="38" fill="#f59e0b" font-family="monospace" font-size="14" font-weight="bold">АЛГОРИТМ ПЕРЕСЧЁТА КРЕПЕЖА: ШТУКИ ↔ КИЛОГРАММЫ ↔ УПАКОВКИ</text>
+  <line x1="40" y1="48" x2="760" y2="48" stroke="#334155" stroke-width="1"/>
+
+  <rect x="40" y="74" width="720" height="74" rx="8" fill="#1e293b" stroke="#f59e0b" stroke-width="1.8"/>
+  <text x="400" y="102" fill="#94a3b8" font-family="monospace" font-size="11" text-anchor="middle">БАЗОВАЯ ФОРМУЛА ТЕОРЕТИЧЕСКОЙ МАССЫ ПАРТИИ</text>
+  <text x="400" y="130" fill="#e2e8f0" font-family="monospace" font-size="20" font-weight="bold" text-anchor="middle">Масса (кг) = (Кол-во шт × Масса 1000 шт) / 1000</text>
+
+  <rect x="40" y="176" width="220" height="122" rx="8" fill="#1e293b" stroke="#60a5fa" stroke-width="1.5"/>
+  <text x="58" y="200" fill="#60a5fa" font-family="monospace" font-size="12" font-weight="bold">1. СМЕТА (ШТ)</text>
+  <text x="58" y="224" fill="#e2e8f0" font-family="monospace" font-size="11">Пример: M12×50 DIN 933</text>
+  <text x="58" y="244" fill="#cbd5e1" font-family="monospace" font-size="11">2 000 шт × 56,4 кг</text>
+  <text x="58" y="264" fill="#f59e0b" font-family="monospace" font-size="13" font-weight="bold">= 112,8 кг нетто</text>
+  <text x="58" y="284" fill="#94a3b8" font-family="monospace" font-size="10">без учёта допуска</text>
+
+  <path d="M266 237 L286 237 M280 231 L286 237 L280 243" fill="none" stroke="#f59e0b" stroke-width="2"/>
+
+  <rect x="290" y="176" width="220" height="122" rx="8" fill="#1e293b" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="308" y="200" fill="#f59e0b" font-family="monospace" font-size="12" font-weight="bold">2. ДОПУСК ±3–5%</text>
+  <text x="308" y="224" fill="#e2e8f0" font-family="monospace" font-size="11">Разброс проката и цинка</text>
+  <text x="308" y="244" fill="#cbd5e1" font-family="monospace" font-size="11">Запас +5%: +5,6 кг</text>
+  <text x="308" y="264" fill="#f59e0b" font-family="monospace" font-size="13" font-weight="bold">≈ 118,4 кг расчёт</text>
+  <text x="308" y="284" fill="#94a3b8" font-family="monospace" font-size="10">HDG (горячий цинк): +6–7%</text>
+
+  <path d="M516 237 L536 237 M530 231 L536 237 L530 243" fill="none" stroke="#f59e0b" stroke-width="2"/>
+
+  <rect x="540" y="176" width="220" height="122" rx="8" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
+  <text x="558" y="200" fill="#34d399" font-family="monospace" font-size="12" font-weight="bold">3. КРАТНО ТАРЕ</text>
+  <text x="558" y="224" fill="#e2e8f0" font-family="monospace" font-size="11">Заводская коробка 25 кг</text>
+  <text x="558" y="244" fill="#cbd5e1" font-family="monospace" font-size="11">Округление вверх: 5 кор.</text>
+  <text x="558" y="264" fill="#34d399" font-family="monospace" font-size="13" font-weight="bold">= 125 кг (≈ 2 215 шт)</text>
+  <text x="558" y="284" fill="#94a3b8" font-family="monospace" font-size="10">+ гайки/шайбы под 2 215 шт</text>
+
+  <text x="40" y="338" fill="#64748b" font-family="monospace" font-size="10">Справочник инженера · Опт крепежа и метизов от 30 000 ₽ с НДС</text>
+  <text x="760" y="338" fill="#f59e0b" font-family="monospace" font-size="11" font-weight="bold" text-anchor="end">ELAR.GROUP</text>
+</svg>

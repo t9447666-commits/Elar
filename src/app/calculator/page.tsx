@@ -18,6 +18,7 @@ export default function CalculatorPage() {
             ELAR<span className="text-amber-400">.GROUP</span>
           </Link>
           <nav className="flex items-center gap-4 text-xs font-mono">
+            <Link href="/spravochnik" className="text-slate-300 hover:text-white">Справочник</Link>
             <Link href="/" className="text-amber-400 hover:underline">
               ← Каталог-терминал
             </Link>

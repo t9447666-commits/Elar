@@ -80,6 +80,9 @@ export default async function CatalogCategoryPage({
             <Link href="/" className="text-amber-400 hover:underline">
               ← В каталог-терминал
             </Link>
+            <Link href="/spravochnik" className="text-slate-300 hover:text-white">
+              Справочник
+            </Link>
             <Link href="/contacts" className="text-slate-300 hover:text-white">
               Контакты
             </Link>

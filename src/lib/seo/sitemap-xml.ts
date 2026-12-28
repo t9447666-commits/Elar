@@ -1,6 +1,7 @@
 import { getDb } from "@/lib/db";
 import { getValidFacetsForCategory } from "@/lib/seo/facets";
 import { REGION_LIST } from "@/lib/seo/regions";
+import { getAllArticles } from "@/content/spravochnik";
 
 const CHUNK_SIZE = 5000;
 
@@ -75,6 +76,13 @@ export function buildSitemapChunkXml(id: number): string {
         { loc: `${siteUrl}/calculator`, changefreq: "monthly", priority: "0.8" },
         { loc: `${siteUrl}/about`, changefreq: "monthly", priority: "0.6" },
         { loc: `${siteUrl}/contacts`, changefreq: "monthly", priority: "0.6" },
+        { loc: `${siteUrl}/spravochnik`, changefreq: "weekly", priority: "0.85" },
+        ...getAllArticles().map((a) => ({
+          loc: `${siteUrl}/spravochnik/${a.slug}`,
+          lastmod: new Date(a.updatedAt).toISOString(),
+          changefreq: "monthly",
+          priority: "0.75",
+        })),
         ...REGION_LIST.map((r) => ({
           loc: `${siteUrl}/regions/${r.slug}`,
           changefreq: "weekly",

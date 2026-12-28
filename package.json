@@ -20,6 +20,8 @@
     "deduplicate:catalog": "tsx src/lib/parser/deduplicate-catalog.ts",
     "media:generate": "tsx src/lib/media/blueprint-generator.ts",
     "media:yandex": "tsx src/lib/media/yandex-feed-images.ts",
+    "media:spravochnik": "tsx src/lib/media/spravochnik-svg-generator.ts",
+    "check:spravochnik": "tsx scripts/check-spravochnik-seo.ts",
     "bot:orders": "tsx services/telegram-order-bot/index.ts",
     "bot:owner": "tsx services/telegram-owner-bot/index.ts",
     "radar:sync": "tsx services/price-radar/index.ts"

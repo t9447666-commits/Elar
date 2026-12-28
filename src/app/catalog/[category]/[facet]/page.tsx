@@ -89,9 +89,14 @@ export default async function CatalogFacetPage({
           <Link href="/" className="font-mono font-bold text-lg tracking-tight">
             ELAR<span className="text-amber-400">.GROUP</span>
           </Link>
-          <Link href={`/catalog/${info.slug}`} className="text-xs font-mono text-amber-400 hover:underline">
-            ← Все товары раздела «{info.name}»
-          </Link>
+          <div className="flex items-center gap-4 text-xs font-mono">
+            <Link href={`/catalog/${info.slug}`} className="text-amber-400 hover:underline">
+              ← Все товары раздела «{info.name}»
+            </Link>
+            <Link href="/spravochnik" className="text-slate-300 hover:text-white">
+              Справочник
+            </Link>
+          </div>
         </div>
       </header>
 
