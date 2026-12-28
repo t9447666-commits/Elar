@@ -18,6 +18,10 @@ export function proxy(request: NextRequest) {
     // 1. Точные 301-редиректы наследия 1С-Битрикса (.php и /company)
     const legacyMap: Record<string, string> = {
       "/index.php": "/",
+      "/contacts.php": "/contacts",
+      "/about.php": "/about",
+      "/catalog.php": "/",
+      "/price.php": "/",
       "/contacts/about us.php": "/about",
       "/contacts/about_us.php": "/about",
       "/contacts/kontakt_elar.php": "/contacts",
@@ -28,6 +32,17 @@ export function proxy(request: NextRequest) {
     const legacyTarget = legacyMap[decodedLower];
     if (legacyTarget) {
       const targetUrl = new URL(legacyTarget + search, request.url);
+      return NextResponse.redirect(targetUrl, 301);
+    }
+
+    // Fallback для любых иных проиндексированных .php-страниц старого сайта
+    if (decodedLower.endsWith(".php")) {
+      const fallbackPath = decodedLower.includes("contact")
+        ? "/contacts"
+        : decodedLower.includes("about") || decodedLower.includes("company")
+          ? "/about"
+          : "/";
+      const targetUrl = new URL(fallbackPath + search, request.url);
       return NextResponse.redirect(targetUrl, 301);
     }
 

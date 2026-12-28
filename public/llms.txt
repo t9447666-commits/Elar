@@ -14,5 +14,12 @@
 
 ## Основные разделы
 - Главный терминал подбора: https://elar.group/
-- Карта сайта: https://elar.group/sitemap.xml
+- Таблица соответствия стандартов DIN ↔ ГОСТ ↔ ISO: https://elar.group/standards
+- Калькулятор веса крепежа (шт ↔ кг ↔ уп.): https://elar.group/calculator
+- О компании: https://elar.group/about
+- Контакты и реквизиты: https://elar.group/contacts
+- Поставки в Санкт-Петербурге и ЛО: https://elar.group/regions/spb
+- Поставки в Москве и Московской области: https://elar.group/regions/msk
+- Поставки по промышленным регионам РФ: https://elar.group/regions/rf
+- Карта сайта (индекс): https://elar.group/sitemap.xml
 - Политика обработки ПДн (152-ФЗ РФ): https://elar.group/privacy

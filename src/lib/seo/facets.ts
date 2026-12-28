@@ -95,6 +95,28 @@ export function getCategoryInfo(categorySlug: string): {
   return row ?? null;
 }
 
+export function getValidFacetsForCategory(
+  categorySlug: string
+): Array<{ slug: string; label: string }> {
+  const valid: Array<{ slug: string; label: string }> = [];
+  for (const f of POPULAR_FACETS) {
+    const parsed = parseFacetSlug(f.slug);
+    if (!parsed) continue;
+    const found = searchPublicProductsAdvanced({
+      categorySlug,
+      standardQuery: parsed.standardQuery,
+      strengthClass: parsed.strengthClass,
+      diameter: parsed.diameter,
+      materialTokens: parsed.materialTokens,
+      limit: 1,
+    });
+    if (found.length > 0) {
+      valid.push(f);
+    }
+  }
+  return valid;
+}
+
 export function getCatalogFacetProducts(opts: {
   categorySlug: string;
   facet?: ParsedFacet | null;

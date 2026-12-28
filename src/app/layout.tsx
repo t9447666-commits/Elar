@@ -2,24 +2,50 @@ import type { Metadata } from "next";
 import { COMPANY_REQUISITES } from "@/lib/company/requisites";
 import "./globals.css";
 
+const siteTitle =
+  "Крепеж и метизы оптом DIN, ГОСТ, ISO — ELAR.GROUP | СПб, Москва, РФ (с НДС 22%)";
+const siteDescription =
+  "Федеральная B2B-платформа крепежа и метизов ELAR.GROUP (ООО «Система ресурсов»). Поставки по СПб, ЛО, Москве, МО, СЗФО, ЦФО и промышленным регионам РФ. Только ЮЛ и ИП, заказ от 30 000 ₽ с НДС 22%.";
+
+const yandexVerification = process.env.NEXT_PUBLIC_YANDEX_VERIFICATION;
+const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_VERIFICATION;
+
 export const metadata: Metadata = {
   metadataBase: new URL("https://elar.group"),
-  title:
-    "Крепеж и метизы оптом DIN, ГОСТ, ISO — ELAR.GROUP | СПб, Москва, РФ (с НДС 22%)",
-  description:
-    "Федеральная B2B-платформа крепежа и метизов ELAR.GROUP (ООО «Система ресурсов»). Поставки по СПб, ЛО, Москве, МО, СЗФО, ЦФО и промышленным регионам РФ. Только ЮЛ и ИП, заказ от 30 000 ₽ с НДС 22%.",
+  title: siteTitle,
+  description: siteDescription,
   alternates: {
     canonical: "/",
   },
+  openGraph: {
+    title: siteTitle,
+    description: siteDescription,
+    url: "/",
+    type: "website",
+    siteName: "ELAR.GROUP",
+    locale: "ru_RU",
+  },
+  ...(yandexVerification || googleVerification
+    ? {
+        verification: {
+          ...(googleVerification ? { google: googleVerification } : {}),
+          ...(yandexVerification ? { yandex: yandexVerification } : {}),
+        },
+      }
+    : {}),
 };
 
 const HARDWARE_STORE_LD = {
   "@context": "https://schema.org",
   "@type": "HardwareStore",
   name: `${COMPANY_REQUISITES.brand} (${COMPANY_REQUISITES.shortName})`,
+  alternateName: ["ЭЛАР", "ЭЛАР Групп", "ELAR GROUP", "Крепеж ЭЛАР"],
+  legalName: COMPANY_REQUISITES.fullName,
+  taxID: COMPANY_REQUISITES.inn,
   url: "https://elar.group",
   telephone: COMPANY_REQUISITES.phoneDisplay,
   email: COMPANY_REQUISITES.email,
+  sameAs: [COMPANY_REQUISITES.telegramBotUrl],
   address: {
     "@type": "PostalAddress",
     postalCode: "188501",

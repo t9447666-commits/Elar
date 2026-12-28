@@ -28,9 +28,30 @@ export async function generateMetadata({
   if (!product) {
     return { title: "Товар не найден — ELAR.GROUP" };
   }
+  const title = `${product.name} — купить оптом от ${formatRub(product.pricePerPieceRub)} ₽/шт. | ELAR.GROUP`;
+  const description = `${product.name} (артикул #${product.sku}). Оптовая поставка крепежа и метизов для ЮЛ и ИП с НДС 22%. Склад Ломоносов и Удаленный склад. Минимальный заказ от 30 000 ₽.`;
+  const canonicalPath = `/product/${product.slug}`;
+
   return {
-    title: `${product.name} — купить оптом от ${formatRub(product.pricePerPieceRub)} ₽/шт. | ELAR.GROUP`,
-    description: `${product.name} (артикул #${product.sku}). Оптовая поставка крепежа и метизов для ЮЛ и ИП с НДС 22%. Склад Ломоносов и Удаленный склад. Минимальный заказ от 30 000 ₽.`,
+    title,
+    description,
+    alternates: {
+      canonical: canonicalPath,
+    },
+    openGraph: {
+      title,
+      description,
+      url: canonicalPath,
+      type: "website",
+      siteName: "ELAR.GROUP",
+      locale: "ru_RU",
+      images: [
+        {
+          url: getYandexImagePath(product.categoryName || product.name),
+          alt: product.name,
+        },
+      ],
+    },
   };
 }
 
@@ -46,11 +67,23 @@ async function ProductCardContent({ params }: ProductPageProps) {
     process.env.NEXT_PUBLIC_SITE_URL || "https://elar.group"
   ).replace(/\/$/, "");
 
+  const productDescription = [
+    product.name,
+    product.standardCode ? `Стандарт: ${product.standardCode}.` : null,
+    product.strengthClass ? `Класс прочности: ${product.strengthClass}.` : null,
+    product.coating ? `Покрытие: ${product.coating}.` : null,
+    "Оптовая поставка для ЮЛ и ИП с НДС 22% от 30 000 ₽. Отгрузка со склада в ЛО и доставка по РФ.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
     sku: product.sku,
+    mpn: product.sku,
     name: product.name,
+    description: productDescription,
     image: `${siteUrl}${getYandexImagePath(product.categoryName || product.name)}`,
     category: product.categoryName || "Крепеж и метизы",
     brand: { "@type": "Brand", name: "ELAR.GROUP" },
@@ -59,9 +92,39 @@ async function ProductCardContent({ params }: ProductPageProps) {
       url: `${siteUrl}/product/${product.slug}`,
       priceCurrency: "RUB",
       price: product.pricePerPieceRub.toFixed(2),
+      itemCondition: "https://schema.org/NewCondition",
       availability: "https://schema.org/InStock",
       seller: { "@type": "Organization", name: "ЭЛАР (ELAR.GROUP)" },
     },
+  };
+
+  const breadcrumbItems: Array<{
+    "@type": string;
+    position: number;
+    name: string;
+    item: string;
+  }> = [
+    { "@type": "ListItem", position: 1, name: "Главная", item: `${siteUrl}/` },
+  ];
+  if (product.categorySlug && product.categoryName) {
+    breadcrumbItems.push({
+      "@type": "ListItem",
+      position: 2,
+      name: product.categoryName,
+      item: `${siteUrl}/catalog/${product.categorySlug}`,
+    });
+  }
+  breadcrumbItems.push({
+    "@type": "ListItem",
+    position: breadcrumbItems.length + 1,
+    name: product.name,
+    item: `${siteUrl}/product/${product.slug}`,
+  });
+
+  const breadcrumbLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: breadcrumbItems,
   };
 
   return (
@@ -70,6 +133,12 @@ async function ProductCardContent({ params }: ProductPageProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(breadcrumbLd).replace(/</g, "\\u003c"),
         }}
       />
 

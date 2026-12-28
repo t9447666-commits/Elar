@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import BulkSpecImporter from "./BulkSpecImporter";
 import CheckoutModal from "./CheckoutModal";
 import SizeMatrixGrid from "./SizeMatrixGrid";
@@ -1601,6 +1602,34 @@ export default function CaliperTerminal({
               </a>
               . Отгрузка кратно упаковкам от 30 000 ₽.
             </div>
+          </div>
+        </div>
+        <div className="max-w-7xl mx-auto mt-4 pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-slate-500">Регионы:</span>
+            <Link href="/regions/spb" className="hover:text-amber-400">
+              СПб и ЛО
+            </Link>
+            <Link href="/regions/msk" className="hover:text-amber-400">
+              Москва и МО
+            </Link>
+            <Link href="/regions/rf" className="hover:text-amber-400">
+              Промышленные регионы РФ
+            </Link>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href="/standards" className="hover:text-amber-400">
+              DIN ↔ ГОСТ ↔ ISO
+            </Link>
+            <Link href="/calculator" className="hover:text-amber-400">
+              Калькулятор веса
+            </Link>
+            <Link href="/about" className="hover:text-amber-400">
+              О компании
+            </Link>
+            <Link href="/contacts" className="hover:text-amber-400">
+              Контакты
+            </Link>
           </div>
         </div>
       </footer>

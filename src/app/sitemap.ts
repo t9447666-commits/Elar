@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { getDb } from "@/lib/db";
-import { POPULAR_FACETS } from "@/lib/seo/facets";
+import { getValidFacetsForCategory } from "@/lib/seo/facets";
+import { REGION_LIST } from "@/lib/seo/regions";
 
 const CHUNK_SIZE = 5000;
 
@@ -39,8 +40,15 @@ export default async function sitemap({
     if (id === 0) {
       entries.push(
         { url: `${siteUrl}/`, changeFrequency: "daily", priority: 1.0 },
+        { url: `${siteUrl}/standards`, changeFrequency: "weekly", priority: 0.85 },
+        { url: `${siteUrl}/calculator`, changeFrequency: "monthly", priority: 0.8 },
         { url: `${siteUrl}/about`, changeFrequency: "monthly", priority: 0.6 },
-        { url: `${siteUrl}/contacts`, changeFrequency: "monthly", priority: 0.6 }
+        { url: `${siteUrl}/contacts`, changeFrequency: "monthly", priority: 0.6 },
+        ...REGION_LIST.map((r) => ({
+          url: `${siteUrl}/regions/${r.slug}`,
+          changeFrequency: "weekly" as const,
+          priority: 0.85,
+        }))
       );
 
       const cats = db
@@ -53,7 +61,8 @@ export default async function sitemap({
           changeFrequency: "daily",
           priority: 0.85,
         });
-        for (const f of POPULAR_FACETS) {
+        const validFacets = getValidFacetsForCategory(c.slug);
+        for (const f of validFacets) {
           entries.push({
             url: `${siteUrl}/catalog/${encodeURIComponent(c.slug)}/${f.slug}`,
             changeFrequency: "daily",
