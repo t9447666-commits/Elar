@@ -1,0 +1,73 @@
+<svg viewBox="0 0 800 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Блок-схема 5 шагов входного контроля партии метизов на складе: документы, маркировка, геометрия, покрытие, вес и фасовка — ELAR.GROUP">
+  <title>Входной контроль партии метизов за 10 минут: 5 шагов приёмки — ELAR.GROUP</title>
+  <desc>Пошаговая схема приёмки оптовой партии крепежа до подписания УПД: документы и плавка → маркировка → геометрия → покрытие → контрольное взвешивание.</desc>
+  <defs>
+    <pattern id="elar-grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1e293b" stroke-width="0.6"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="360" fill="#0f172a"/>
+  <rect width="800" height="360" fill="url(#elar-grid)"/>
+  <rect x="12" y="12" width="776" height="336" rx="6" fill="none" stroke="#334155" stroke-width="1.2"/>
+
+  <text x="40" y="38" fill="#f59e0b" font-family="monospace" font-size="14" font-weight="bold">ВХОДНОЙ КОНТРОЛЬ ПАРТИИ МЕТИЗОВ ЗА 10 МИНУТ (5 ШАГОВ)</text>
+  <line x1="40" y1="48" x2="760" y2="48" stroke="#334155" stroke-width="1"/>
+  
+  <rect x="40" y="78" width="132" height="176" rx="8" fill="#1e293b" stroke="#60a5fa" stroke-width="1.6"/>
+  <rect x="40" y="78" width="132" height="30" rx="8" fill="#0f172a"/>
+  <text x="52" y="98" fill="#60a5fa" font-family="monospace" font-size="12" font-weight="bold">01 · ДОКУМЕНТЫ</text>
+  <line x1="40" y1="108" x2="172" y2="108" stroke="#60a5fa" stroke-width="1"/>
+  <text x="52" y="134" fill="#e2e8f0" font-family="monospace" font-size="11">Паспорт 3.1/2.2</text>
+  <text x="52" y="160" fill="#cbd5e1" font-family="monospace" font-size="11">Номер плавки</text>
+  <text x="52" y="186" fill="#cbd5e1" font-family="monospace" font-size="11">DIN / ГОСТ</text>
+  <rect x="52" y="214" width="108" height="24" rx="4" fill="#0f172a" stroke="#334155" stroke-width="1"/>
+  <text x="106" y="230" fill="#60a5fa" font-family="monospace" font-size="10" font-weight="bold" text-anchor="middle">Время: 2 мин</text>
+  <path d="M175 166 L184 166 M180 162 L184 166 L180 170" fill="none" stroke="#f59e0b" stroke-width="1.8"/>
+  <rect x="186" y="78" width="132" height="176" rx="8" fill="#1e293b" stroke="#60a5fa" stroke-width="1.6"/>
+  <rect x="186" y="78" width="132" height="30" rx="8" fill="#0f172a"/>
+  <text x="198" y="98" fill="#60a5fa" font-family="monospace" font-size="12" font-weight="bold">02 · МАРКИРОВКА</text>
+  <line x1="186" y1="108" x2="318" y2="108" stroke="#60a5fa" stroke-width="1"/>
+  <text x="198" y="134" fill="#e2e8f0" font-family="monospace" font-size="11">Клеймо завода</text>
+  <text x="198" y="160" fill="#cbd5e1" font-family="monospace" font-size="11">8.8 / 10.9 / A4</text>
+  <text x="198" y="186" fill="#cbd5e1" font-family="monospace" font-size="11">Нет трещин</text>
+  <rect x="198" y="214" width="108" height="24" rx="4" fill="#0f172a" stroke="#334155" stroke-width="1"/>
+  <text x="252" y="230" fill="#60a5fa" font-family="monospace" font-size="10" font-weight="bold" text-anchor="middle">Время: 2 мин</text>
+  <path d="M321 166 L330 166 M326 162 L330 166 L326 170" fill="none" stroke="#f59e0b" stroke-width="1.8"/>
+  <rect x="332" y="78" width="132" height="176" rx="8" fill="#1e293b" stroke="#f59e0b" stroke-width="1.6"/>
+  <rect x="332" y="78" width="132" height="30" rx="8" fill="#0f172a"/>
+  <text x="344" y="98" fill="#f59e0b" font-family="monospace" font-size="12" font-weight="bold">03 · ГЕОМЕТРИЯ</text>
+  <line x1="332" y1="108" x2="464" y2="108" stroke="#f59e0b" stroke-width="1"/>
+  <text x="344" y="134" fill="#e2e8f0" font-family="monospace" font-size="11">Штангенциркуль</text>
+  <text x="344" y="160" fill="#cbd5e1" font-family="monospace" font-size="11">Ключ S и L / b</text>
+  <text x="344" y="186" fill="#cbd5e1" font-family="monospace" font-size="11">Прогон гайки</text>
+  <rect x="344" y="214" width="108" height="24" rx="4" fill="#0f172a" stroke="#334155" stroke-width="1"/>
+  <text x="398" y="230" fill="#f59e0b" font-family="monospace" font-size="10" font-weight="bold" text-anchor="middle">Время: 2 мин</text>
+  <path d="M467 166 L476 166 M472 162 L476 166 L472 170" fill="none" stroke="#f59e0b" stroke-width="1.8"/>
+  <rect x="478" y="78" width="132" height="176" rx="8" fill="#1e293b" stroke="#f59e0b" stroke-width="1.6"/>
+  <rect x="478" y="78" width="132" height="30" rx="8" fill="#0f172a"/>
+  <text x="490" y="98" fill="#f59e0b" font-family="monospace" font-size="12" font-weight="bold">04 · ПОКРЫТИЕ</text>
+  <line x1="478" y1="108" x2="610" y2="108" stroke="#f59e0b" stroke-width="1"/>
+  <text x="490" y="134" fill="#e2e8f0" font-family="monospace" font-size="11">Ровный цинк</text>
+  <text x="490" y="160" fill="#cbd5e1" font-family="monospace" font-size="11">Риск H2 на 10.9</text>
+  <text x="490" y="186" fill="#cbd5e1" font-family="monospace" font-size="11">Без белой ржи</text>
+  <rect x="490" y="214" width="108" height="24" rx="4" fill="#0f172a" stroke="#334155" stroke-width="1"/>
+  <text x="544" y="230" fill="#f59e0b" font-family="monospace" font-size="10" font-weight="bold" text-anchor="middle">Время: 2 мин</text>
+  <path d="M613 166 L622 166 M618 162 L622 166 L618 170" fill="none" stroke="#f59e0b" stroke-width="1.8"/>
+  <rect x="624" y="78" width="132" height="176" rx="8" fill="#1e293b" stroke="#34d399" stroke-width="1.6"/>
+  <rect x="624" y="78" width="132" height="30" rx="8" fill="#0f172a"/>
+  <text x="636" y="98" fill="#34d399" font-family="monospace" font-size="12" font-weight="bold">05 · ВЕС И ТАРА</text>
+  <line x1="624" y1="108" x2="756" y2="108" stroke="#34d399" stroke-width="1"/>
+  <text x="636" y="134" fill="#e2e8f0" font-family="monospace" font-size="11">Проба 100 шт</text>
+  <text x="636" y="160" fill="#cbd5e1" font-family="monospace" font-size="11">Допуск ±3–5%</text>
+  <text x="636" y="186" fill="#cbd5e1" font-family="monospace" font-size="11">Акт ТОРГ-2</text>
+  <rect x="636" y="214" width="108" height="24" rx="4" fill="#0f172a" stroke="#334155" stroke-width="1"/>
+  <text x="690" y="230" fill="#34d399" font-family="monospace" font-size="10" font-weight="bold" text-anchor="middle">Время: 2 мин</text>
+  
+
+  <rect x="40" y="274" width="720" height="42" rx="6" fill="#1e293b" stroke="#f59e0b" stroke-width="1.2"/>
+  <text x="56" y="293" fill="#f59e0b" font-family="monospace" font-size="11" font-weight="bold">СТОП-ПРИЁМКА ДО ПОДПИСАНИЯ УПД:</text>
+  <text x="56" y="309" fill="#e2e8f0" font-family="monospace" font-size="11">Нет клейма на 8.8–12.9, закусывает гайку или пересорт плавки → фото ярлыка и акт ТОРГ-2.</text>
+
+  <text x="40" y="338" fill="#64748b" font-family="monospace" font-size="10">Справочник инженера · Опт крепежа и метизов от 30 000 ₽ с НДС</text>
+  <text x="760" y="338" fill="#f59e0b" font-family="monospace" font-size="11" font-weight="bold" text-anchor="end">ELAR.GROUP</text>
+</svg>

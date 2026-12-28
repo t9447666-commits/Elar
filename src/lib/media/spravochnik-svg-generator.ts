@@ -156,10 +156,211 @@ function renderWeightFormula(): string {
 `;
 }
 
+function renderNutHeightCompare(): string {
+  const rows = [
+    { d: "M10", sDin: "17", sIso: "16", mDin: "8,0", mIso: "8,4", diff: "+0,4" },
+    { d: "M12", sDin: "19", sIso: "18", mDin: "10,0", mIso: "10,8", diff: "+0,8" },
+    { d: "M14", sDin: "22", sIso: "21", mDin: "11,0", mIso: "12,8", diff: "+1,8" },
+    { d: "M22", sDin: "32", sIso: "34", mDin: "18,0", mIso: "19,4", diff: "+1,4" },
+  ];
+
+  const tableRows = rows
+    .map((r, idx) => {
+      const y = 136 + idx * 36;
+      const bg = idx % 2 === 0 ? "#1e293b" : "#0f172a";
+      return `
+  <rect x="378" y="${y - 20}" width="382" height="32" rx="3" fill="${bg}" stroke="#334155" stroke-width="0.8"/>
+  <text x="394" y="${y}" fill="#e2e8f0" font-family="monospace" font-size="12" font-weight="bold">${r.d}</text>
+  <text x="454" y="${y}" fill="#60a5fa" font-family="monospace" font-size="11">${r.sDin} / ${r.sIso} мм</text>
+  <text x="572" y="${y}" fill="#f59e0b" font-family="monospace" font-size="11">${r.mDin} / ${r.mIso} мм</text>
+  <text x="746" y="${y}" fill="#34d399" font-family="monospace" font-size="11" font-weight="bold" text-anchor="end">${r.diff} мм</text>`;
+    })
+    .join("");
+
+  return `
+  <text x="40" y="38" fill="#f59e0b" font-family="monospace" font-size="14" font-weight="bold">СРАВНЕНИЕ ГАЕК: DIN 934 vs ISO 4032 / ГОСТ 5915-70</text>
+  <line x1="40" y1="48" x2="760" y2="48" stroke="#334155" stroke-width="1"/>
+
+  <rect x="40" y="66" width="318" height="202" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+  <text x="58" y="88" fill="#e2e8f0" font-family="monospace" font-size="12" font-weight="bold">Профиль высоты m (пример M16)</text>
+
+  <text x="112" y="114" fill="#60a5fa" font-family="monospace" font-size="11" font-weight="bold" text-anchor="middle">DIN 934</text>
+  <rect x="70" y="138" width="84" height="72" rx="4" fill="#0f172a" stroke="#60a5fa" stroke-width="2"/>
+  <line x1="92" y1="138" x2="92" y2="210" stroke="#60a5fa" stroke-width="1.2"/>
+  <line x1="132" y1="138" x2="132" y2="210" stroke="#60a5fa" stroke-width="1.2"/>
+  <text x="112" y="232" fill="#93c5fd" font-family="monospace" font-size="11" text-anchor="middle">m = 13,0 мм</text>
+  <text x="112" y="248" fill="#94a3b8" font-family="monospace" font-size="10" text-anchor="middle">≈ 0,8 · d</text>
+
+  <text x="266" y="114" fill="#f59e0b" font-family="monospace" font-size="11" font-weight="bold" text-anchor="middle">ISO 4032</text>
+  <rect x="224" y="124" width="84" height="86" rx="4" fill="#0f172a" stroke="#f59e0b" stroke-width="2"/>
+  <line x1="246" y1="124" x2="246" y2="210" stroke="#f59e0b" stroke-width="1.2"/>
+  <line x1="286" y1="124" x2="286" y2="210" stroke="#f59e0b" stroke-width="1.2"/>
+  <line x1="164" y1="138" x2="216" y2="138" stroke="#64748b" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="164" y1="124" x2="216" y2="124" stroke="#34d399" stroke-width="1.2" stroke-dasharray="3,3"/>
+  <text x="190" y="118" fill="#34d399" font-family="monospace" font-size="10" font-weight="bold" text-anchor="middle">+1,8 мм</text>
+  <text x="266" y="232" fill="#fbbf24" font-family="monospace" font-size="11" text-anchor="middle">m = 14,8 мм</text>
+  <text x="266" y="248" fill="#94a3b8" font-family="monospace" font-size="10" text-anchor="middle">≈ 0,9 · d</text>
+
+  <text x="378" y="84" fill="#e2e8f0" font-family="monospace" font-size="12" font-weight="bold">4 диаметра с разным ключом S и высотой m</text>
+  <rect x="378" y="92" width="382" height="22" rx="3" fill="#334155"/>
+  <text x="394" y="107" fill="#cbd5e1" font-family="monospace" font-size="10" font-weight="bold">Резьба</text>
+  <text x="454" y="107" fill="#cbd5e1" font-family="monospace" font-size="10" font-weight="bold">S (DIN / ISO)</text>
+  <text x="572" y="107" fill="#cbd5e1" font-family="monospace" font-size="10" font-weight="bold">m (DIN / ISO)</text>
+  <text x="746" y="107" fill="#cbd5e1" font-family="monospace" font-size="10" font-weight="bold" text-anchor="end">Δm</text>
+  ${tableRows}
+
+  <rect x="40" y="280" width="720" height="36" rx="6" fill="#1e293b" stroke="#f59e0b" stroke-width="1.2"/>
+  <text x="56" y="302" fill="#fbbf24" font-family="monospace" font-size="11" font-weight="bold">ВЫВОД:</text>
+  <text x="112" y="302" fill="#e2e8f0" font-family="monospace" font-size="11">Ключ S у ISO 4032 совпадает с ГОСТ 5915-70; высота m у ISO 4032 выше на 5–16% против срыва резьбы.</text>
+`;
+}
+
+function renderStainlessA2A4Compare(): string {
+  const rows = [
+    {
+      env: "Сухой цех / склад",
+      a2: "Отлично",
+      a2Col: "#34d399",
+      a4: "Избыточно",
+      a4Col: "#60a5fa",
+      rec: "Брать A2 (экономия 30–50%)",
+    },
+    {
+      env: "Улица (без соли)",
+      a2: "Стойкая",
+      a2Col: "#34d399",
+      a4: "Отлично",
+      a4Col: "#34d399",
+      rec: "A2 для рядовых фасадов/узлов",
+    },
+    {
+      env: "Реагенты / бассейны",
+      a2: "РИСК питтинга",
+      a2Col: "#f59e0b",
+      a4: "Стойкая",
+      a4Col: "#34d399",
+      rec: "Строго A4 (хлориды разрушают A2)",
+    },
+    {
+      env: "Море / химия / CIP",
+      a2: "Коррозия",
+      a2Col: "#f87171",
+      a4: "Стойкая",
+      a4Col: "#34d399",
+      rec: "Только A4 (+2–3% молибдена)",
+    },
+  ];
+
+  const rowBlocks = rows
+    .map((r, idx) => {
+      const y = 132 + idx * 40;
+      const bg = idx % 2 === 0 ? "#1e293b" : "#0f172a";
+      return `
+  <rect x="40" y="${y - 24}" width="720" height="36" rx="4" fill="${bg}" stroke="#334155" stroke-width="0.9"/>
+  <text x="56" y="${y - 2}" fill="#e2e8f0" font-family="monospace" font-size="12" font-weight="bold">${r.env}</text>
+  <rect x="256" y="${y - 17}" width="128" height="22" rx="4" fill="#0f172a" stroke="${r.a2Col}" stroke-width="1.2"/>
+  <text x="320" y="${y - 2}" fill="${r.a2Col}" font-family="monospace" font-size="11" font-weight="bold" text-anchor="middle">${r.a2}</text>
+  <rect x="398" y="${y - 17}" width="128" height="22" rx="4" fill="#0f172a" stroke="${r.a4Col}" stroke-width="1.2"/>
+  <text x="462" y="${y - 2}" fill="${r.a4Col}" font-family="monospace" font-size="11" font-weight="bold" text-anchor="middle">${r.a4}</text>
+  <text x="540" y="${y - 2}" fill="#cbd5e1" font-family="monospace" font-size="10">${r.rec}</text>`;
+    })
+    .join("");
+
+  return `
+  <text x="40" y="38" fill="#f59e0b" font-family="monospace" font-size="14" font-weight="bold">МАТРИЦА СТОЙКОСТИ НЕРЖАВЕЙКИ: A2 (AISI 304) vs A4 (AISI 316)</text>
+  <line x1="40" y1="48" x2="760" y2="48" stroke="#334155" stroke-width="1"/>
+
+  <rect x="40" y="58" width="352" height="32" rx="5" fill="#1e293b" stroke="#60a5fa" stroke-width="1.2"/>
+  <text x="54" y="78" fill="#60a5fa" font-family="monospace" font-size="11" font-weight="bold">A2 (AISI 304): 18% Cr · 8–10% Ni · 0% Mo</text>
+  <rect x="408" y="58" width="352" height="32" rx="5" fill="#1e293b" stroke="#34d399" stroke-width="1.2"/>
+  <text x="422" y="78" fill="#34d399" font-family="monospace" font-size="11" font-weight="bold">A4 (AISI 316): 17% Cr · 12% Ni · 2–3% Mo</text>
+
+  <rect x="40" y="96" width="720" height="20" rx="3" fill="#334155"/>
+  <text x="56" y="110" fill="#cbd5e1" font-family="monospace" font-size="10" font-weight="bold">СРЕДА ЭКСПЛУАТАЦИИ</text>
+  <text x="320" y="110" fill="#cbd5e1" font-family="monospace" font-size="10" font-weight="bold" text-anchor="middle">A2 (AISI 304)</text>
+  <text x="462" y="110" fill="#cbd5e1" font-family="monospace" font-size="10" font-weight="bold" text-anchor="middle">A4 (AISI 316)</text>
+  <text x="540" y="110" fill="#cbd5e1" font-family="monospace" font-size="10" font-weight="bold">ИНЖЕНЕРНЫЙ ВЫБОР</text>
+  ${rowBlocks}
+
+  <rect x="40" y="280" width="720" height="36" rx="6" fill="#1e293b" stroke="#f59e0b" stroke-width="1.2"/>
+  <text x="56" y="302" fill="#f59e0b" font-family="monospace" font-size="11" font-weight="bold">МОНТАЖ:</text>
+  <text x="118" y="302" fill="#e2e8f0" font-family="monospace" font-size="11">Для пар A2/A4 снижайте обороты гайковёрта и наносите антизадирную пасту против прикипания.</text>
+`;
+}
+
+function renderIncomingQcSteps(): string {
+  const steps = [
+    {
+      num: "01",
+      title: "ДОКУМЕНТЫ",
+      color: "#60a5fa",
+      lines: ["Паспорт 3.1/2.2", "Номер плавки", "DIN / ГОСТ", "Время: 2 мин"],
+    },
+    {
+      num: "02",
+      title: "МАРКИРОВКА",
+      color: "#60a5fa",
+      lines: ["Клеймо завода", "8.8 / 10.9 / A4", "Нет трещин", "Время: 2 мин"],
+    },
+    {
+      num: "03",
+      title: "ГЕОМЕТРИЯ",
+      color: "#f59e0b",
+      lines: ["Штангенциркуль", "Ключ S и L / b", "Прогон гайки", "Время: 2 мин"],
+    },
+    {
+      num: "04",
+      title: "ПОКРЫТИЕ",
+      color: "#f59e0b",
+      lines: ["Ровный цинк", "Риск H2 на 10.9", "Без белой ржи", "Время: 2 мин"],
+    },
+    {
+      num: "05",
+      title: "ВЕС И ТАРА",
+      color: "#34d399",
+      lines: ["Проба 100 шт", "Допуск ±3–5%", "Акт ТОРГ-2", "Время: 2 мин"],
+    },
+  ];
+
+  const cards = steps
+    .map((s, i) => {
+      const x = 40 + i * 146;
+      const arrow =
+        i < steps.length - 1
+          ? `<path d="M${x + 135} 166 L${x + 144} 166 M${x + 140} 162 L${x + 144} 166 L${x + 140} 170" fill="none" stroke="#f59e0b" stroke-width="1.8"/>`
+          : "";
+      return `
+  <rect x="${x}" y="78" width="132" height="176" rx="8" fill="#1e293b" stroke="${s.color}" stroke-width="1.6"/>
+  <rect x="${x}" y="78" width="132" height="30" rx="8" fill="#0f172a"/>
+  <text x="${x + 12}" y="98" fill="${s.color}" font-family="monospace" font-size="12" font-weight="bold">${s.num} · ${s.title}</text>
+  <line x1="${x}" y1="108" x2="${x + 132}" y2="108" stroke="${s.color}" stroke-width="1"/>
+  <text x="${x + 12}" y="134" fill="#e2e8f0" font-family="monospace" font-size="11">${s.lines[0]}</text>
+  <text x="${x + 12}" y="160" fill="#cbd5e1" font-family="monospace" font-size="11">${s.lines[1]}</text>
+  <text x="${x + 12}" y="186" fill="#cbd5e1" font-family="monospace" font-size="11">${s.lines[2]}</text>
+  <rect x="${x + 12}" y="214" width="108" height="24" rx="4" fill="#0f172a" stroke="#334155" stroke-width="1"/>
+  <text x="${x + 66}" y="230" fill="${s.color}" font-family="monospace" font-size="10" font-weight="bold" text-anchor="middle">${s.lines[3]}</text>
+  ${arrow}`;
+    })
+    .join("");
+
+  return `
+  <text x="40" y="38" fill="#f59e0b" font-family="monospace" font-size="14" font-weight="bold">ВХОДНОЙ КОНТРОЛЬ ПАРТИИ МЕТИЗОВ ЗА 10 МИНУТ (5 ШАГОВ)</text>
+  <line x1="40" y1="48" x2="760" y2="48" stroke="#334155" stroke-width="1"/>
+  ${cards}
+
+  <rect x="40" y="274" width="720" height="42" rx="6" fill="#1e293b" stroke="#f59e0b" stroke-width="1.2"/>
+  <text x="56" y="293" fill="#f59e0b" font-family="monospace" font-size="11" font-weight="bold">СТОП-ПРИЁМКА ДО ПОДПИСАНИЯ УПД:</text>
+  <text x="56" y="309" fill="#e2e8f0" font-family="monospace" font-size="11">Нет клейма на 8.8–12.9, закусывает гайку или пересорт плавки → фото ярлыка и акт ТОРГ-2.</text>
+`;
+}
+
 const RENDERERS: Record<SpravochnikDiagramType, () => string> = {
   "bolt-thread-compare": renderBoltThreadCompare,
   "strength-chart": renderStrengthChart,
   "weight-formula": renderWeightFormula,
+  "nut-height-compare": renderNutHeightCompare,
+  "stainless-a2-a4-compare": renderStainlessA2A4Compare,
+  "incoming-qc-steps": renderIncomingQcSteps,
 };
 
 function generateAll(): void {

@@ -6,7 +6,10 @@ export type SpravochnikCategorySlug =
 export type SpravochnikDiagramType =
   | "bolt-thread-compare"
   | "strength-chart"
-  | "weight-formula";
+  | "weight-formula"
+  | "nut-height-compare"
+  | "stainless-a2-a4-compare"
+  | "incoming-qc-steps";
 
 export interface SpravochnikCategoryMeta {
   slug: SpravochnikCategorySlug;
