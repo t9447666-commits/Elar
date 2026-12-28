@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { permanentRedirect } from "next/navigation";
 import {
   POPULAR_FACETS,
   getCatalogFacetProducts,
@@ -41,7 +41,7 @@ export default async function CatalogCategoryPage({
   const pageSize = 48;
 
   const info = getCategoryInfo(category);
-  if (!info) notFound();
+  if (!info) permanentRedirect("/");
 
   const { products, total } = getCatalogFacetProducts({
     categorySlug: info.slug,

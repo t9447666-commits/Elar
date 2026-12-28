@@ -27,6 +27,17 @@ export function proxy(request: NextRequest) {
       "/contacts/kontakt_elar.php": "/contacts",
       "/company": "/about",
       "/company/": "/about",
+      "/catalog": "/",
+      "/product": "/",
+      "/regions": "/regions/spb",
+      "/delivery": "/regions/rf",
+      "/payment": "/about",
+      "/price": "/",
+      "/search": "/",
+      "/basket": "/",
+      "/cart": "/",
+      "/personal": "/",
+      "/auth": "/",
     };
 
     const legacyTarget = legacyMap[decodedLower];

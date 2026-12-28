@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, permanentRedirect } from "next/navigation";
+import { permanentRedirect } from "next/navigation";
 import { getDb } from "@/lib/db";
 import {
   getCatalogFacetProducts,
@@ -52,11 +52,12 @@ export default async function CatalogFacetPage({
       )
       .get(facet, facet, numericId) as { slug: string } | undefined;
     if (row?.slug) permanentRedirect(`/product/${row.slug}`);
-    notFound();
+    const catInfo = getCategoryInfo(category);
+    permanentRedirect(catInfo ? `/catalog/${catInfo.slug}` : "/");
   }
 
   const info = getCategoryInfo(category);
-  if (!info) notFound();
+  if (!info) permanentRedirect("/");
 
   const { products, total } = getCatalogFacetProducts({
     categorySlug: info.slug,
