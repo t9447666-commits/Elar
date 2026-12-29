@@ -268,10 +268,29 @@ export async function POST(request: NextRequest) {
       })),
     };
 
-    await Promise.all([
-      notifyOrderToTelegramGroup(orderNotifyPayload).catch(() => null),
-      sendOrderEmails(orderNotifyPayload).catch(() => null),
+    const [tgSent, emailResult] = await Promise.all([
+      notifyOrderToTelegramGroup(orderNotifyPayload).catch((err) => {
+        console.error(
+          `[ORDER_NOTIFY] Исключение TG по заказу ${orderNumber}:`,
+          err instanceof Error ? err.message : String(err)
+        );
+        return false;
+      }),
+      sendOrderEmails(orderNotifyPayload).catch((err) => {
+        console.error(
+          `[ORDER_NOTIFY] Исключение SMTP по заказу ${orderNumber}:`,
+          err instanceof Error ? err.message : String(err)
+        );
+        return { managerSent: false, clientSent: false };
+      }),
     ]);
+
+    if (!tgSent) {
+      console.error(`[ORDER_NOTIFY] Заказ ${orderNumber} НЕ доставлен в Telegram!`);
+    }
+    if (!emailResult.managerSent) {
+      console.warn(`[ORDER_NOTIFY] Заказ ${orderNumber} НЕ доставлен менеджеру на email.`);
+    }
 
     return NextResponse.json({
       ok: true,

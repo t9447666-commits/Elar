@@ -1667,14 +1667,22 @@ export default function CaliperTerminal({
               </a>
             </div>
             <div className="text-slate-400 font-mono">
-              WhatsApp / MAX:{" "}
               <a
                 href={COMPANY_REQUISITES.whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-emerald-400 hover:underline"
               >
-                {COMPANY_REQUISITES.messengerPhoneDisplay}
+                WhatsApp {COMPANY_REQUISITES.messengerPhoneDisplay}
+              </a>{" "}
+              ·{" "}
+              <a
+                href={COMPANY_REQUISITES.maxUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-blue-400 hover:underline"
+              >
+                MAX
               </a>{" "}
               · Telegram:{" "}
               <a

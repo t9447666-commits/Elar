@@ -91,8 +91,20 @@ export default function PrivacyPolicyPage() {
               ИНН {COMPANY_REQUISITES.inn} / КПП {COMPANY_REQUISITES.kpp} / ОГРН{" "}
               {COMPANY_REQUISITES.ogrn}
               <br />
-              Тел.: {COMPANY_REQUISITES.phoneDisplay} · E-mail:{" "}
-              {COMPANY_REQUISITES.email}
+              Тел.:{" "}
+              <a
+                href={COMPANY_REQUISITES.phoneHref}
+                className="text-[#1d4ed8] hover:underline"
+              >
+                {COMPANY_REQUISITES.phoneDisplay}
+              </a>{" "}
+              · E-mail:{" "}
+              <a
+                href={`mailto:${COMPANY_REQUISITES.email}`}
+                className="text-[#1d4ed8] hover:underline"
+              >
+                {COMPANY_REQUISITES.email}
+              </a>
             </p>
           </section>
         </div>

@@ -151,22 +151,50 @@ export async function notifyOrderToTelegramGroup(
     process.env.TELEGRAM_OWNER_BOT_TOKEN?.trim() ||
     process.env.TELEGRAM_ORDER_BOT_TOKEN?.trim();
   const chatId = process.env.TELEGRAM_ADMIN_CHAT_ID?.trim();
-  if (!token || !chatId) return false;
-
-  const text = formatOrderTelegramMessage(payload);
-  try {
-    await telegramApiRequest(
-      token,
-      "sendMessage",
-      {
-        chat_id: chatId,
-        text,
-        disable_web_page_preview: true,
-      },
-      10000
+  if (!token || !chatId) {
+    console.error(
+      `[TG_NOTIFY] Пропуск уведомления по заказу ${payload.orderNumber}: не задан ${!token ? "TELEGRAM_*_BOT_TOKEN" : "TELEGRAM_ADMIN_CHAT_ID"}`
     );
-    return true;
-  } catch {
     return false;
   }
+
+  const text = formatOrderTelegramMessage(payload);
+  const delaysMs = [0, 1000, 2500];
+  let lastErr: unknown;
+
+  for (let attempt = 0; attempt < delaysMs.length; attempt++) {
+    if (delaysMs[attempt] > 0) {
+      await new Promise((r) => setTimeout(r, delaysMs[attempt]));
+    }
+    try {
+      await telegramApiRequest(
+        token,
+        "sendMessage",
+        {
+          chat_id: chatId,
+          text,
+          disable_web_page_preview: true,
+        },
+        15000
+      );
+      if (attempt > 0) {
+        console.log(
+          `[TG_NOTIFY] Заказ ${payload.orderNumber} доставлен в Telegram с попытки ${attempt + 1}/${delaysMs.length}`
+        );
+      }
+      return true;
+    } catch (err) {
+      lastErr = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(
+        `[TG_NOTIFY] Ошибка отправки заказа ${payload.orderNumber} (попытка ${attempt + 1}/${delaysMs.length}): ${msg}`
+      );
+    }
+  }
+
+  console.error(
+    `[TG_NOTIFY] НЕ УДАЛОСЬ доставить заказ ${payload.orderNumber} в Telegram после ${delaysMs.length} попыток:`,
+    lastErr instanceof Error ? lastErr.message : String(lastErr)
+  );
+  return false;
 }

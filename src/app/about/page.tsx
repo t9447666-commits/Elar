@@ -111,7 +111,13 @@ export default function AboutPage() {
             </div>
             <div className="mt-1 font-bold text-base">Пн–Пт 09:00–19:00</div>
             <p className="mt-1 text-xs text-slate-600">
-              Склад и отдел продаж: {COMPANY_REQUISITES.phoneDisplay}
+              Склад и отдел продаж:{" "}
+              <a
+                href={COMPANY_REQUISITES.phoneHref}
+                className="font-mono font-semibold text-[#1d4ed8] hover:underline"
+              >
+                {COMPANY_REQUISITES.phoneDisplay}
+              </a>
             </p>
           </div>
         </section>
