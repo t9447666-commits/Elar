@@ -11,6 +11,7 @@
     "start": "next start",
     "lint": "eslint",
     "db:init": "tsx src/lib/db/init.ts",
+    "db:rebuild-fts": "tsx scripts/rebuild-fts.ts",
     "sync:smetiz": "tsx src/lib/parser/smetiz-sync.ts",
     "sync:opm": "tsx src/lib/parser/opm-sklad-sync.ts",
     "sync:suppliers": "tsx src/lib/parser/open-suppliers-sync.ts",

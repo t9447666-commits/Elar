@@ -1,4 +1,5 @@
 import { getDb } from "./index";
+import { buildFtsMatchQuery, isProductsFtsReady } from "./fts";
 import { getBlueprintPath } from "../media/blueprint-map";
 
 export interface PackVariantDTO {
@@ -590,53 +591,65 @@ function buildSearchWhereClause(
 
   if (params.q && params.q.trim().length > 0) {
     const tokens = normalizeSearchQuery(params.q);
-    for (let i = 0; i < tokens.length; i++) {
-      const token = tokens[i];
-      // Пара "DIN / ISO / ГОСТ <номер>" обрабатывается с границей токена и обратными аналогами,
-      // чтобы DIN 1 / DIN 93 / DIN 97 не цепляли DIN 125 / DIN 933 / DIN 975
-      if (
-        (token === "din" || token === "iso" || token === "гост") &&
-        i + 1 < tokens.length &&
-        /^\d[\d.-]*$/.test(tokens[i + 1])
-      ) {
-        const stdPhrase = `${token} ${tokens[i + 1]}`;
-        const stdVariants = lookupStandardWithAnalogs(stdPhrase);
-        const stdOrParts: string[] = [];
-        for (const v of stdVariants) {
-          stdOrParts.push(
-            "((' ' || LOWER(p.search_text) || ' ') LIKE ? OR (' ' || LOWER(p.search_text) || ' ') LIKE ? OR LOWER(COALESCE(s.code, '')) = ? OR LOWER(COALESCE(s.code, '')) LIKE ?)"
-          );
-          args.push(`% ${v} %`, `% ${v}-%`, v, `${v}-%`);
+    const db = getDb();
+    const ftsQuery = isProductsFtsReady(db)
+      ? buildFtsMatchQuery(tokens, lookupStandardWithAnalogs, expandTokenSynonyms)
+      : null;
+
+    if (ftsQuery) {
+      where.push(
+        "p.id IN (SELECT rowid FROM products_fts WHERE products_fts MATCH ?)"
+      );
+      args.push(ftsQuery);
+    } else {
+      for (let i = 0; i < tokens.length; i++) {
+        const token = tokens[i];
+        // Пара "DIN / ISO / ГОСТ <номер>" обрабатывается с границей токена и обратными аналогами,
+        // чтобы DIN 1 / DIN 93 / DIN 97 не цепляли DIN 125 / DIN 933 / DIN 975
+        if (
+          (token === "din" || token === "iso" || token === "гост") &&
+          i + 1 < tokens.length &&
+          /^\d[\d.-]*$/.test(tokens[i + 1])
+        ) {
+          const stdPhrase = `${token} ${tokens[i + 1]}`;
+          const stdVariants = lookupStandardWithAnalogs(stdPhrase);
+          const stdOrParts: string[] = [];
+          for (const v of stdVariants) {
+            stdOrParts.push(
+              "((' ' || LOWER(p.search_text) || ' ') LIKE ? OR (' ' || LOWER(p.search_text) || ' ') LIKE ? OR LOWER(COALESCE(s.code, '')) = ? OR LOWER(COALESCE(s.code, '')) LIKE ?)"
+            );
+            args.push(`% ${v} %`, `% ${v}-%`, v, `${v}-%`);
+          }
+          where.push(`(${stdOrParts.join(" OR ")})`);
+          i += 1;
+          continue;
         }
-        where.push(`(${stdOrParts.join(" OR ")})`);
-        i += 1;
-        continue;
-      }
 
-      // По артикулу (p.sku) ищем только если токен похож на артикул (el-... или >=5 цифр),
-      // чтобы цифры стандарта вроде "975" не цепляли чужие товары с артикулом EL-102975
-      const looksLikeSku = /^el[-_]?/i.test(token) || /^\d{5,}$/.test(token);
-      if (looksLikeSku) {
-        where.push("(p.search_text LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(p.sku) LIKE ?)");
-        const pat = `%${token}%`;
-        args.push(pat, pat, pat);
-        continue;
-      }
+        // По артикулу (p.sku) ищем только если токен похож на артикул (el-... или >=5 цифр),
+        // чтобы цифры стандарта вроде "975" не цепляли чужие товары с артикулом EL-102975
+        const looksLikeSku = /^el[-_]?/i.test(token) || /^\d{5,}$/.test(token);
+        if (looksLikeSku) {
+          where.push("(p.search_text LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(p.sku) LIKE ?)");
+          const pat = `%${token}%`;
+          args.push(pat, pat, pat);
+          continue;
+        }
 
-      const synonyms = expandTokenSynonyms(token);
-      if (synonyms.length > 1) {
-        const orParts = synonyms.map(
-          () => "(LOWER(p.search_text) LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(COALESCE(s.code, '')) LIKE ?)"
-        );
-        where.push(`(${orParts.join(" OR ")})`);
-        for (const syn of synonyms) {
-          const pat = `%${syn}%`;
+        const synonyms = expandTokenSynonyms(token);
+        if (synonyms.length > 1) {
+          const orParts = synonyms.map(
+            () => "(LOWER(p.search_text) LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(COALESCE(s.code, '')) LIKE ?)"
+          );
+          where.push(`(${orParts.join(" OR ")})`);
+          for (const syn of synonyms) {
+            const pat = `%${syn}%`;
+            args.push(pat, pat, pat);
+          }
+        } else {
+          where.push("(p.search_text LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(COALESCE(s.code, '')) LIKE ?)");
+          const pat = `%${token}%`;
           args.push(pat, pat, pat);
         }
-      } else {
-        where.push("(p.search_text LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(COALESCE(s.code, '')) LIKE ?)");
-        const pat = `%${token}%`;
-        args.push(pat, pat, pat);
       }
     }
   }

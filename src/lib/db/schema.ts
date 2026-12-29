@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
+import { ensureProductsFts } from "./fts";
 
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS categories (
@@ -320,6 +321,7 @@ export function initializeSchema(db: Database.Database): {
   db.exec(
     "CREATE INDEX IF NOT EXISTS idx_products_diameter_len ON products(diameter, length_mm, is_high_strength);"
   );
+  ensureProductsFts(db);
 
   const upsertSetting = db.prepare(`
     INSERT INTO system_settings (key, value)
