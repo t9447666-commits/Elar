@@ -13,6 +13,7 @@ export interface ParsedSpecLine {
   itemKind: string | null;
   standardCode: string | null;
   diameter: string | null;
+  threadPitch: number | null;
   lengthMm: number | null;
   strengthClass: string | null;
   wantsStainless: boolean;
@@ -32,6 +33,7 @@ export interface MatchedSpecItem {
     itemKind: string | null;
     standardCode: string | null;
     diameter: string | null;
+    threadPitch?: number | null;
     lengthMm: number | null;
     strengthClass: string | null;
     requestedQty: number;
@@ -190,12 +192,28 @@ function normalizeUnitToken(rawUnit: string): RequestedUnit {
   return "шт";
 }
 
+const UNIT_ONLY_RX =
+  /^(шт\.?|штук|тыс\.?\s*шт\.?|кг\.?|килогр(?:амм)?\.?|уп\.?|упак\.?|кор\.?|пач\.?|ящ\.?)$/i;
+
+const COMBINED_CELL_QTY_RX =
+  /^(\d{1,3}(?:\s+\d{3})+|\d+)(?:[.,]\d+)?\s*(шт\.?|штук|тыс\.?\s*шт\.?|кг\.?|килогр(?:амм)?\.?|уп\.?|упак\.?|кор\.?|пач\.?|ящ\.?)?$/i;
+
+function parseNumericToken(raw: string): number | null {
+  const cleaned = raw.trim();
+  if (!/^(\d{1,3}(?:\s+\d{3})+|\d+)(?:[.,]\d+)?$/.test(cleaned)) {
+    return null;
+  }
+  const normalized = cleaned.replace(/\s+/g, "").replace(",", ".");
+  const val = Number.parseFloat(normalized);
+  return Number.isFinite(val) && val > 0 ? val : null;
+}
+
 /**
  * Разбирает одну строку заявки (текст, TSV из Excel или CSV с точкой с запятой).
- * Аккуратно отделяет номер строки, стандарт, размер и класс прочности от количества.
+ * Аккуратно отделяет номер строки, стандарт, размер, шаг резьбы и класс прочности от количества.
  */
 export function parseSpecLine(rawLine: string, lineNumber: number): ParsedSpecLine | null {
-  let working = rawLine.replace(/\u00A0/g, " ").trim();
+  let working = rawLine.replace(/[\u00A0\u202F\u2009]/g, " ").trim();
   if (!working) return null;
 
   // Отсекаем строки-шапки таблиц Excel ("Наименование | Кол-во | Ед.изм")
@@ -203,57 +221,77 @@ export function parseSpecLine(rawLine: string, lineNumber: number): ParsedSpecLi
     /^(?:№|#|п\/п|наименование|номенклатура|товар|позиция|артикул)(?:[\s\t;|.,]|$)/i.test(
       working
     ) &&
-    !/\d+\s*[xх*]\s*\d+|din\s*\d|гост\s*\d|[мm]\s*\d/i.test(working)
+    !/\d+\s*[xх*×]\s*\d+|din\s*\d|гост\s*\d|[мm]\s*\d/i.test(working)
   ) {
     return null;
   }
-
-  // Убираем порядковый номер в начале строки ("1.", "12)", "1 - ")
-  working = working.replace(/^\d{1,3}\s*(?:[.)]|-\s+)\s*/, "").trim();
 
   let requestedQty = 1;
   let requestedUnit: RequestedUnit = "уп";
   let hasExplicitQty = false;
 
   // 1. Если строка разделена табуляцией или ';' (копипаст из Excel / CSV)
-  const cells = working
+  let cells = working
     .split(/\t|;/)
     .map((c) => c.trim())
     .filter(Boolean);
 
   if (cells.length >= 2) {
-    // Ищем с конца колонку количества и единицы измерения
+    // Убираем первую колонку п/п ("1", "12."), если следом идёт наименование
+    if (cells.length >= 3 && /^\d{1,4}[.)]?$/.test(cells[0])) {
+      cells = cells.slice(1);
+    }
+
+    // Ищем с конца колонки количества и единицы измерения ("Кол-во | Ед.изм" и "Ед.изм | Кол-во")
     const last = cells[cells.length - 1];
     const prev = cells[cells.length - 2];
 
-    const unitOnlyMatch = /^(шт\.?|тыс\.?\s*шт\.?|кг\.?|уп\.?|упак\.?|кор\.?)$/i.exec(last);
-    const numInPrev = /^(\d+(?:[.,]\d+)?)$/.exec(prev.replace(/\s+/g, ""));
-    const combinedLast =
-      /^(\d+(?:[.,]\d+)?)\s*(шт\.?|тыс\.?\s*шт\.?|кг\.?|уп\.?|упак\.?|кор\.?)?$/i.exec(
-        last.replace(/\s+(?=\d)/g, "")
-      );
+    const lastIsUnit = UNIT_ONLY_RX.exec(last);
+    const prevNum = parseNumericToken(prev);
+    const prevIsUnit = UNIT_ONLY_RX.exec(prev);
+    const lastNum = parseNumericToken(last);
+    const combinedLast = COMBINED_CELL_QTY_RX.exec(last);
 
-    if (unitOnlyMatch && numInPrev) {
-      requestedQty = Number.parseFloat(numInPrev[1].replace(",", "."));
-      requestedUnit = normalizeUnitToken(unitOnlyMatch[1]);
+    if (lastIsUnit && prevNum !== null) {
+      requestedQty = prevNum;
+      requestedUnit = normalizeUnitToken(lastIsUnit[1]);
+      hasExplicitQty = true;
+      working = cells.slice(0, -2).join(" ");
+    } else if (prevIsUnit && lastNum !== null) {
+      requestedQty = lastNum;
+      requestedUnit = normalizeUnitToken(prevIsUnit[1]);
       hasExplicitQty = true;
       working = cells.slice(0, -2).join(" ");
     } else if (combinedLast) {
-      requestedQty = Number.parseFloat(combinedLast[1].replace(",", "."));
-      requestedUnit = combinedLast[2] ? normalizeUnitToken(combinedLast[2]) : "шт";
-      hasExplicitQty = true;
-      working = cells.slice(0, -1).join(" ");
+      const parsedLastNum = parseNumericToken(
+        last.replace(
+          /\s*(шт\.?|штук|тыс\.?\s*шт\.?|кг\.?|килогр(?:амм)?\.?|уп\.?|упак\.?|кор\.?|пач\.?|ящ\.?)\s*$/i,
+          ""
+        )
+      );
+      if (parsedLastNum !== null) {
+        requestedQty = parsedLastNum;
+        requestedUnit = combinedLast[2] ? normalizeUnitToken(combinedLast[2]) : "шт";
+        hasExplicitQty = true;
+        working = cells.slice(0, -1).join(" ");
+      } else {
+        working = cells.join(" ");
+      }
     } else {
       working = cells.join(" ");
     }
   }
 
+  // Убираем порядковый номер в начале строки ("1.", "12)", "1 - ")
+  working = working.replace(/^\d{1,3}\s*(?:[.)]|-\s+)\s*/, "").trim();
+
   // 2. Извлекаем стандарт (DIN 933, ГОСТ 7798-70, ГОСТ Р 52644-2006, ISO 4017) ДО поиска количества в свободном тексте
   let standardCode: string | null = null;
   const stdMatch =
-    /(?:^|[\s,;()/-])(DIN\s*\d{1,5}|ISO\s*\d{1,5}|ГОСТ\s*(?:Р\s*)?(?:ИСО\s*)?\d{2,6}(?:-\d{2,4})?)(?=$|[\s,;()/-])/i.exec(
+    /(?:^|[\s,;()/-])(DIN\s*\d{1,5}|ISO\s*\d{1,5}|ГОСТ\s*(?:Р\s*)?(?:ИСО\s*|ISO\s*)?\d{2,6}(?:-\d{2,4})?)(?=$|[\s,;():/-])/i.exec(
       working
     );
+  const stdEnd = stdMatch ? stdMatch.index + stdMatch[0].length : 0;
   if (stdMatch) {
     standardCode = stdMatch[1]
       .toUpperCase()
@@ -261,31 +299,71 @@ export function parseSpecLine(rawLine: string, lineNumber: number): ParsedSpecLi
       .replace(/^(DIN|ISO)(\d)/, "$1 $2");
   }
 
-  // 3. Если количество еще не извлечено из колонок Excel — ищем в хвосте строки ("- 500 шт", "15 кг", "— 1000")
+  // 3. Если количество ещё не извлечено из колонок Excel — ищем в хвосте строки ("- 500 шт", "1 500 шт", "15 кг", "— 1000")
   let bodyWithoutQty = working;
   if (!hasExplicitQty) {
-    const tailWithUnit =
-      /(?:[-—=:]|\s)\s*(\d+(?:[.,]\d+)?)\s*(тыс\.?\s*шт\.?|шт\.?|кг\.?|уп\.?|упак\.?|кор\.?)\s*$/i.exec(
+    const tailWithUnitSpaced =
+      /(?:([-—=:,])|\s)\s*(\d{1,3}(?:\s+\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)\s*(тыс\.?\s*шт\.?|шт\.?|штук|кг\.?|килогр(?:амм)?\.?|уп\.?|упак\.?|кор\.?|пач\.?|ящ\.?)\s*$/i.exec(
         working
       );
-    if (tailWithUnit) {
-      const val = Number.parseFloat(tailWithUnit[1].replace(",", "."));
-      if (Number.isFinite(val) && val > 0) {
+
+    let chosenTail: { index: number; numStr: string; unitStr: string } | null = null;
+
+    if (tailWithUnitSpaced) {
+      const hasExplicitDelim = Boolean(tailWithUnitSpaced[1]);
+      const rawNum = tailWithUnitSpaced[2];
+      const hasSpacesInNum = /\s/.test(rawNum);
+      const beforeMatch = working.slice(0, tailWithUnitSpaced.index).trim();
+
+      // Защита: разрядное число не должно залезать внутрь номера стандарта ("DIN 933 500 шт")
+      // или съедать единственный диаметр перед количеством ("Шайба 12 500 шт")
+      const overlapsStandard = stdMatch !== null && tailWithUnitSpaced.index < stdEnd - 1;
+      const leavesNoDigits = !hasExplicitDelim && !/\d/.test(beforeMatch);
+
+      if (hasSpacesInNum && (overlapsStandard || leavesNoDigits)) {
+        const simpleTail =
+          /(?:[-—=:,]|\s)\s*(\d+(?:[.,]\d+)?)\s*(тыс\.?\s*шт\.?|шт\.?|штук|кг\.?|килогр(?:амм)?\.?|уп\.?|упак\.?|кор\.?|пач\.?|ящ\.?)\s*$/i.exec(
+            working
+          );
+        if (simpleTail) {
+          chosenTail = {
+            index: simpleTail.index,
+            numStr: simpleTail[1],
+            unitStr: simpleTail[2],
+          };
+        }
+      } else {
+        chosenTail = {
+          index: tailWithUnitSpaced.index,
+          numStr: rawNum,
+          unitStr: tailWithUnitSpaced[3],
+        };
+      }
+    }
+
+    if (chosenTail) {
+      const val = parseNumericToken(chosenTail.numStr);
+      if (val !== null) {
         requestedQty = val;
-        requestedUnit = normalizeUnitToken(tailWithUnit[2]);
+        requestedUnit = normalizeUnitToken(chosenTail.unitStr);
         hasExplicitQty = true;
-        bodyWithoutQty = working.slice(0, tailWithUnit.index).trim();
+        bodyWithoutQty = working.slice(0, chosenTail.index).trim();
       }
     } else {
-      // Голое число через разделитель в конце ("Болт М12х50 DIN 933 - 500"), не являющееся частью ГОСТ/DIN/кл.пр.
-      const tailBareQty = /(?:[-—=:]\s*)(\d{1,6})\s*$/.exec(working);
-      if (tailBareQty) {
+      // Голое число через разделитель в конце ("Болт М12х50 DIN 933 - 500", "Болт М12х50 — 1 500").
+      // Обычный дефис требует пробела слева (\s+-), чтобы НЕ превращать годы ГОСТ (-70, -2006) и A2-70 в штуки.
+      const tailBareQty =
+        /(?:\s+-\s*|[—=:]\s*)(\d{1,3}(?:\s+\d{3})+|\d{1,6})\s*$/.exec(working);
+      if (tailBareQty && (!stdMatch || tailBareQty.index >= stdEnd - 1)) {
         const before = working.slice(0, tailBareQty.index).trim();
-        if (!/(?:гост|din|iso|кл\.?\s*пр\.?)$/i.test(before)) {
-          requestedQty = Number.parseInt(tailBareQty[1], 10);
-          requestedUnit = "шт";
-          hasExplicitQty = true;
-          bodyWithoutQty = before;
+        if (!/(?:гост|din|iso|кл\.?\s*пр\.?|(?:^|[\s,;()/-])[aа][24])$/i.test(before)) {
+          const val = parseNumericToken(tailBareQty[1]);
+          if (val !== null) {
+            requestedQty = val;
+            requestedUnit = "шт";
+            hasExplicitQty = true;
+            bodyWithoutQty = before;
+          }
         }
       }
     }
@@ -300,21 +378,21 @@ export function parseSpecLine(rawLine: string, lineNumber: number): ParsedSpecLi
     }
   }
 
-  // 5. Извлекаем размер (М12х50, M12*50, 4.2x70, или просто М12 для гайки/шайбы)
+  // 5. Извлекаем размер (М12х1,25х50, М12х50, M12*50, 4.2x70, или просто М12 для гайки/шайбы)
   // Чтобы не принять номер ГОСТ/DIN за размер, временно убираем найденный стандарт и класс прочности
   let dimProbe = bodyWithoutQty;
   if (stdMatch) {
     dimProbe = dimProbe.replace(stdMatch[0], " ");
   }
 
-  // Класс прочности / нержавейка
+  // Класс прочности / нержавейка (поддержка латиницы и кириллицы: A2-70, А2-70, 8.8, 8,8)
   let strengthClass: string | null = null;
   const scMatch =
-    /(?:кл\.?\s*пр\.?\s*(\d{1,2}(?:[.,]\d)?))|\b(4\.6|4\.8|5\.6|5\.8|6\.8|8\.8|10\.9|12\.9)\b|\b([AА][24]-(?:50|70|80))\b/i.exec(
+    /(?:кл\.?\s*пр\.?\s*(\d{1,2}(?:[.,]\d)?))|(?:^|[\s,;()/-])(4[.,]6|4[.,]8|5[.,]6|5[.,]8|6[.,]8|8[.,]8|10[.,]9|12[.,]9|[AА][24]-(?:50|70|80))(?=$|[\s,;()/-])/i.exec(
       dimProbe
     );
   if (scMatch) {
-    strengthClass = (scMatch[1] ?? scMatch[2] ?? scMatch[3] ?? "")
+    strengthClass = (scMatch[1] ?? scMatch[2] ?? "")
       .replace(",", ".")
       .replace(/А/gi, "A")
       .toUpperCase();
@@ -322,45 +400,80 @@ export function parseSpecLine(rawLine: string, lineNumber: number): ParsedSpecLi
   }
 
   let diameter: string | null = null;
+  let threadPitch: number | null = null;
   let lengthMm: number | null = null;
 
-  const pairMatch =
-    /(?:([МM])\s*)?(\d{1,2}(?:[.,]\d)?)\s*[xх*×]\s*(\d{1,4}(?:[.,]\d+)?)/i.exec(dimProbe);
-  if (pairMatch) {
-    const rawD = pairMatch[2].replace(",", ".");
-    const rawL = Number.parseFloat(pairMatch[3].replace(",", "."));
-    const hasM =
-      Boolean(pairMatch[1]) ||
-      ["болт", "гайка", "винт", "шпилька", "рым-болт", "рым-гайка"].includes(
-        itemKind ?? ""
-      );
-    diameter = `${hasM ? "M" : ""}${rawD}`;
+  // Сначала проверяем запись с мелким шагом резьбы: М12х1,25х50 / M16x1.5x80 / М10х1х40
+  const tripleMatch =
+    /(?:([МM])\s*)?(\d{1,2}(?:[.,]\d)?)\s*[xх*×]\s*(\d(?:[.,]\d{1,2})?)\s*[xх*×]\s*(\d{1,4}(?:[.,]\d+)?)/i.exec(
+      dimProbe
+    );
 
-    // Для гаек "М12х1.25" второе число < 4 — это шаг резьбы, а не длина!
-    if (itemKind === "гайка" && rawL < 4) {
-      lengthMm = null;
-    } else if (Number.isFinite(rawL) && rawL > 0) {
-      lengthMm = rawL;
+  if (tripleMatch) {
+    const rawD = tripleMatch[2].replace(",", ".");
+    const parsedPitch = Number.parseFloat(tripleMatch[3].replace(",", "."));
+    const parsedLen = Number.parseFloat(tripleMatch[4].replace(",", "."));
+    const dNum = Number.parseFloat(rawD);
+    if (
+      Number.isFinite(parsedPitch) &&
+      parsedPitch > 0 &&
+      parsedPitch <= 4 &&
+      (!Number.isFinite(dNum) || parsedPitch < dNum) &&
+      Number.isFinite(parsedLen) &&
+      parsedLen > 0
+    ) {
+      const hasM =
+        Boolean(tripleMatch[1]) ||
+        ["болт", "гайка", "винт", "шпилька", "рым-болт", "рым-гайка"].includes(
+          itemKind ?? ""
+        );
+      diameter = `${hasM ? "M" : ""}${rawD}`;
+      threadPitch = parsedPitch;
+      lengthMm = parsedLen;
     }
-  } else {
-    const singleDiaMatch =
-      /(?:^|[\s,;()/-])([МM])\s*(\d{1,2}(?:\.\d)?)(?=$|[\s,;()/-])/i.exec(dimProbe) ||
-      (itemKind === "шайба" || itemKind === "гайка"
-        ? /\b(\d{1,2})\b/.exec(dimProbe)
-        : null);
-    if (singleDiaMatch) {
-      const numStr = singleDiaMatch[2] ?? singleDiaMatch[1];
-      diameter = `M${numStr}`;
-    }
-    // Для метровой/двухметровой шпильки длина может быть написана через пробел (М16 1000 / 2000)
-    if (itemKind === "шпилька") {
-      const studLen = /\b(1000|2000|3000)\b/.exec(dimProbe);
-      if (studLen) lengthMm = Number.parseInt(studLen[1], 10);
+  }
+
+  if (!diameter) {
+    const pairMatch =
+      /(?:([МM])\s*)?(\d{1,2}(?:[.,]\d)?)\s*[xх*×]\s*(\d{1,4}(?:[.,]\d+)?)/i.exec(dimProbe);
+    if (pairMatch) {
+      const rawD = pairMatch[2].replace(",", ".");
+      const rawL = Number.parseFloat(pairMatch[3].replace(",", "."));
+      const hasM =
+        Boolean(pairMatch[1]) ||
+        ["болт", "гайка", "винт", "шпилька", "рым-болт", "рым-гайка"].includes(
+          itemKind ?? ""
+        );
+      diameter = `${hasM ? "M" : ""}${rawD}`;
+
+      // Для гаек "М12х1.25" второе число < 4 — это шаг резьбы, а не длина!
+      if (itemKind === "гайка" && rawL < 4) {
+        threadPitch = rawL;
+        lengthMm = null;
+      } else if (Number.isFinite(rawL) && rawL > 0) {
+        lengthMm = rawL;
+      }
+    } else {
+      const singleDiaMatch =
+        /(?:^|[\s,;()/-])([МM])\s*(\d{1,2}(?:\.\d)?)(?=$|[\s,;()/-])/i.exec(dimProbe) ||
+        (itemKind === "шайба" || itemKind === "гайка"
+          ? /\b(\d{1,2})\b/.exec(dimProbe)
+          : null);
+      if (singleDiaMatch) {
+        const numStr = singleDiaMatch[2] ?? singleDiaMatch[1];
+        diameter = `M${numStr}`;
+      }
+      // Для метровой/двухметровой шпильки длина может быть написана через пробел (М16 1000 / 2000)
+      if (itemKind === "шпилька") {
+        const studLen = /\b(1000|2000|3000)\b/.exec(dimProbe);
+        if (studLen) lengthMm = Number.parseInt(studLen[1], 10);
+      }
     }
   }
 
   const paddedLower = ` ${bodyWithoutQty.toLowerCase()} `;
   const wantsStainless =
+    Boolean(strengthClass && /^A[24]-/i.test(strengthClass)) ||
     /нерж|(?<=[\s,;()/-])(?:a2|a4|а2|а4)(?=[\s,;-])|aisi|12х18/i.test(paddedLower);
   const wantsBrass = /латун/i.test(paddedLower);
   const wantsHotZinc =
@@ -377,6 +490,7 @@ export function parseSpecLine(rawLine: string, lineNumber: number): ParsedSpecLi
     itemKind,
     standardCode,
     diameter,
+    threadPitch,
     lengthMm,
     strengthClass,
     wantsStainless,
@@ -512,27 +626,46 @@ function scoreCandidate(
     }
   }
 
-  // 3. Попадание по длине (+25)
+  // 3. Попадание по длине (+26) и шагу резьбы (+24 / -20)
   if (parsed.lengthMm !== null) {
     if (row.lengthMm !== null && Math.abs(row.lengthMm - parsed.lengthMm) < 0.05) {
       score += 26;
     } else {
       score -= 35;
     }
-  } else if (parsed.itemKind === "гайка" || parsed.itemKind === "шайба") {
-    // Если мелкий шаг резьбы не запрашивали, слегка штрафуем нестандартный мелкий шаг ("М12х1,25")
-    if (/м\s*\d+\s*[xх]\s*\d+[.,]\d+/i.test(nameLower) && !/[xх]\s*\d+[.,]\d+/i.test(parsed.cleanedQuery)) {
-      score -= 12;
+  }
+
+  const rowHasFinePitch = /[мm]\s*\d+\s*[xх*×]\s*(\d[.,]\d{1,2})(?=[xх*×\s]|$)/i.exec(
+    row.name
+  );
+  if (parsed.threadPitch !== null) {
+    const pitchStr = String(parsed.threadPitch).replace(".", "[.,]");
+    const exactPitchRx = new RegExp(
+      `[xх*×]\\s*${pitchStr}(?=[xх*×\\s]|$)`,
+      "i"
+    );
+    if (exactPitchRx.test(row.name)) {
+      score += 24;
+    } else {
+      score -= 20;
     }
+  } else if (rowHasFinePitch) {
+    // Если мелкий шаг резьбы не запрашивали, штрафуем нестандартный мелкий шаг ("М12х1,25")
+    score -= 15;
   }
 
   // 4. Стандарт или применимый аналог DIN <-> ГОСТ <-> ISO
   if (parsed.standardCode) {
     const reqStdNum = parsed.standardCode.replace(/\s+/g, " ");
-    const reqDigits = /\d{2,6}/.exec(reqStdNum)?.[0] ?? "";
+    const reqDigits = /\d{1,6}/.exec(reqStdNum)?.[0] ?? "";
+    const reqDigitBoundaryRx = reqDigits
+      ? new RegExp(`(?:^|\\D)${reqDigits}(?:\\D|$)`)
+      : null;
     if (
       stdUpper === reqStdNum ||
-      (reqDigits && stdUpper.includes(reqDigits) && stdUpper.slice(0, 3) === reqStdNum.slice(0, 3))
+      (reqDigitBoundaryRx &&
+        reqDigitBoundaryRx.test(stdUpper) &&
+        stdUpper.slice(0, 3) === reqStdNum.slice(0, 3))
     ) {
       score += 28;
     } else if (
@@ -651,6 +784,7 @@ export function matchSpecificationText(rawText: string, maxLines = 150): SpecMat
             itemKind: parsed.itemKind,
             standardCode: parsed.standardCode,
             diameter: parsed.diameter,
+            threadPitch: parsed.threadPitch,
             lengthMm: parsed.lengthMm,
             strengthClass: parsed.strengthClass,
             requestedQty: parsed.requestedQty,
