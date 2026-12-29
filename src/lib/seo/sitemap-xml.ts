@@ -91,7 +91,19 @@ export function buildSitemapChunkXml(id: number): string {
       );
 
       const cats = db
-        .prepare(`SELECT slug FROM categories ORDER BY id ASC`)
+        .prepare(
+          `SELECT c.slug
+           FROM categories c
+           INNER JOIN products p
+             ON p.category_id = c.id
+             AND p.is_active = 1
+             AND p.is_frozen = 0
+             AND p.price_per_pack_rub > 0
+           WHERE c.is_active = 1
+           GROUP BY c.id
+           HAVING COUNT(p.id) > 0
+           ORDER BY c.id ASC`
+        )
         .all() as Array<{ slug: string }>;
 
       for (const c of cats) {

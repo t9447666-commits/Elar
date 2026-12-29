@@ -7,6 +7,16 @@ const nextConfig: NextConfig = {
   experimental: {
     agentUpgrade: false,
   },
+  async redirects() {
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "www.elar.group" }],
+        destination: "https://elar.group/:path*",
+        statusCode: 301,
+      },
+    ];
+  },
   async headers() {
     return [
       {

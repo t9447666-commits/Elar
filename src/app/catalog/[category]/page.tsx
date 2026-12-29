@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { permanentRedirect } from "next/navigation";
 import {
-  POPULAR_FACETS,
   getCatalogFacetProducts,
   getCategoryInfo,
+  getValidFacetsForCategory,
 } from "@/lib/seo/facets";
 
 export async function generateMetadata({
@@ -25,6 +25,9 @@ export async function generateMetadata({
     title: `${info.name} оптом DIN, ГОСТ, ISO — ELAR.GROUP | СПб, Москва, РФ (с НДС 22%)${pageSuffix}`,
     description: `Купить ${info.name.toLowerCase()} оптом от 30 000 ₽ с НДС 22%. Поставки по СПб, ЛО, Москве, МО, СЗФО, ЦФО и РФ. В наличии ${info.productCount} позиций.`,
     alternates: { canonical: `/catalog/${info.slug}` },
+    ...(info.productCount === 0
+      ? { robots: { index: false, follow: true } }
+      : {}),
   };
 }
 
@@ -50,6 +53,7 @@ export default async function CatalogCategoryPage({
   });
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const pageSuffix = page > 1 ? ` — Страница ${page}` : "";
+  const validFacets = getValidFacetsForCategory(info.slug);
 
   const breadcrumbLd = {
     "@context": "https://schema.org",
@@ -100,17 +104,19 @@ export default async function CatalogCategoryPage({
           {info.name} оптом с НДС 22%{pageSuffix}
         </h1>
 
-        <div className="flex flex-wrap gap-1.5">
-          {POPULAR_FACETS.map((f) => (
-            <Link
-              key={f.slug}
-              href={`/catalog/${info.slug}/${f.slug}`}
-              className="px-2.5 py-1 rounded bg-white border border-slate-200 hover:border-amber-500 text-xs font-mono text-slate-700"
-            >
-              {f.label}
-            </Link>
-          ))}
-        </div>
+        {validFacets.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {validFacets.map((f) => (
+              <Link
+                key={f.slug}
+                href={`/catalog/${info.slug}/${f.slug}`}
+                className="px-2.5 py-1 rounded bg-white border border-slate-200 hover:border-amber-500 text-xs font-mono text-slate-700"
+              >
+                {f.label}
+              </Link>
+            ))}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
           {products.map((p) => (

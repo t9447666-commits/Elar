@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getDb } from "@/lib/db";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Таблица соответствия стандартов DIN ↔ ГОСТ ↔ ISO — ELAR.GROUP",
   description:
@@ -12,6 +14,7 @@ export const metadata: Metadata = {
 export default function StandardsPage() {
   let rows: Array<{
     code: string;
+    standardType: string;
     title: string | null;
     gostAnalog: string | null;
     isoAnalog: string | null;
@@ -19,15 +22,51 @@ export default function StandardsPage() {
 
   try {
     const db = getDb();
-    rows = db
+    const rawRows = db
       .prepare(
-        `SELECT code, title, gost_analog AS gostAnalog, iso_analog AS isoAnalog
+        `SELECT code, standard_type AS standardType, title, analog_codes AS analogCodes
          FROM standards
-         ORDER BY code ASC
+         ORDER BY
+           CASE standard_type
+             WHEN 'DIN' THEN 1
+             WHEN 'GOST' THEN 2
+             WHEN 'ISO' THEN 3
+             ELSE 4
+           END,
+           code ASC
          LIMIT 700`
       )
-      .all() as typeof rows;
-  } catch {
+      .all() as Array<{
+      code: string;
+      standardType: string;
+      title: string | null;
+      analogCodes: string | null;
+    }>;
+
+    rows = rawRows.map((r) => {
+      let analogs: string[] = [];
+      if (r.analogCodes) {
+        try {
+          const parsed = JSON.parse(r.analogCodes);
+          if (Array.isArray(parsed)) {
+            analogs = parsed.filter((x): x is string => typeof x === "string" && x.trim().length > 0);
+          }
+        } catch {
+          analogs = [];
+        }
+      }
+      const gostList = analogs.filter((a) => /^ГОСТ/i.test(a.trim()));
+      const isoList = analogs.filter((a) => /^ISO/i.test(a.trim()));
+      return {
+        code: r.code,
+        standardType: r.standardType,
+        title: r.title,
+        gostAnalog: gostList.length > 0 ? gostList.join(", ") : null,
+        isoAnalog: isoList.length > 0 ? isoList.join(", ") : null,
+      };
+    });
+  } catch (err) {
+    console.error("[standards] DB query failed:", err);
     rows = [];
   }
 

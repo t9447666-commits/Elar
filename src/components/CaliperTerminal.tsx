@@ -127,6 +127,9 @@ export default function CaliperTerminal({
       const sp = new URLSearchParams(window.location.search);
       const qParam = sp.get("q")?.trim();
       if (qParam) setQuery(qParam);
+      if (sp.get("import") === "1") {
+        setViewMode("spec");
+      }
     } catch {
       // ignore storage/url errors
     } finally {

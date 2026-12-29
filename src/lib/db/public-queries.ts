@@ -225,8 +225,113 @@ export function getPublicCategories(): PublicCategoryDTO[] {
   }));
 }
 
+const SEARCH_STOP_WORDS = new Set([
+  "с",
+  "со",
+  "в",
+  "во",
+  "на",
+  "по",
+  "из",
+  "для",
+  "от",
+  "под",
+  "при",
+  "и",
+  "или",
+  "шт",
+  "штук",
+]);
+
+function stemRussianFastenerToken(token: string): string {
+  const t = token.toLowerCase().replace(/ё/g, "е");
+  if (!/^[а-я]{4,}$/.test(t)) return t;
+
+  const exactStems: Record<string, string> = {
+    болты: "болт",
+    болта: "болт",
+    болту: "болт",
+    болтов: "болт",
+    болтом: "болт",
+    болтами: "болт",
+    гайки: "гайк",
+    гайка: "гайк",
+    гаек: "гайк",
+    гайку: "гайк",
+    гайкой: "гайк",
+    гайками: "гайк",
+    шайбы: "шайб",
+    шайба: "шайб",
+    шайб: "шайб",
+    шайбу: "шайб",
+    шайбой: "шайб",
+    шайбами: "шайб",
+    саморезы: "саморез",
+    самореза: "саморез",
+    саморезов: "саморез",
+    саморезом: "саморез",
+    саморезами: "саморез",
+    шпильки: "шпильк",
+    шпилька: "шпильк",
+    шпилек: "шпильк",
+    шпильку: "шпильк",
+    шпилькой: "шпильк",
+    анкеры: "анкер",
+    анкера: "анкер",
+    анкеров: "анкер",
+    анкером: "анкер",
+    винты: "винт",
+    винта: "винт",
+    винтов: "винт",
+    винтом: "винт",
+    шурупы: "шуруп",
+    шурупа: "шуруп",
+    шурупов: "шуруп",
+    дюбели: "дюбел",
+    дюбеля: "дюбел",
+    дюбелей: "дюбел",
+    дюбель: "дюбел",
+    заклепки: "заклепк",
+    заклепка: "заклепк",
+    заклепок: "заклепк",
+    хомуты: "хомут",
+    хомута: "хомут",
+    хомутов: "хомут",
+    штифты: "штифт",
+    штифта: "штифт",
+    штифтов: "штифт",
+    шплинты: "шплинт",
+    шплинта: "шплинт",
+    шплинтов: "шплинт",
+    шпонки: "шпонк",
+    шпонка: "шпонк",
+    шпонок: "шпонк",
+    гвозди: "гвозд",
+    гвоздь: "гвозд",
+    гвоздей: "гвозд",
+    скобы: "скоб",
+    скоба: "скоб",
+    скоб: "скоб",
+    прессшайбой: "прессшайб",
+    прессшайба: "прессшайб",
+    прессшайбу: "прессшайб",
+    сверлом: "сверл",
+    сверло: "сверл",
+    резьбой: "резьб",
+    резьба: "резьб",
+    резьбу: "резьб",
+  };
+  if (exactStems[t]) return exactStems[t];
+
+  // Аккуратное усечение частых окончаний для русских слов >= 6 символов
+  if (t.length >= 6) {
+    return t.replace(/(ами|ями|ого|его|ому|ему|ыми|ими|ой|ей|ый|ий|ая|яя|ое|ее|ые|ие|ов|ев|ом|ем|ах|ях|ам|ям|ую|юю)$/, "");
+  }
+  return t;
+}
+
 function normalizeSearchQuery(raw: string): string[] {
-  const expanded = ` ${raw.trim().toLowerCase()} `
+  const expanded = ` ${raw.trim().toLowerCase().replace(/ё/g, "е")} `
     .replace(/х/g, "x")
     .replace(/\*/g, "x")
     .replace(/м(?=\d)/g, "m")
@@ -235,17 +340,105 @@ function normalizeSearchQuery(raw: string): string[] {
     .replace(/(?<![a-zа-яё])исо(?=\s*\d|$)/g, "iso")
     // Слитный ввод стандарта: din975 -> din 975, гост7798 -> гост 7798, iso4017 -> iso 4017
     .replace(/\b(din|iso|гост)(\d)/g, "$1 $2")
+    // Фразовые синонимы снабженцев до разбиения
+    .replace(/пресс[-\s]+шайб[а-я]*/g, "прессшайб")
+    .replace(/(?:с\s+)?полн[а-я]*\s+резьб[а-я]*/g, "din 933")
+    .replace(/(?:с\s+)?неполн[а-я]*\s+резьб[а-я]*/g, "din 931")
     .replace(/(?<=[\s,;()/-])(?:цб|бц|оц)(?=[\s,;()/-])/g, "цинк")
     .replace(/(?<=[\s,;()/-])(?:гц|гор\.?\s*ц)(?=[\s,;()/-])/g, "горяч")
     .replace(/(?<=[\s,;()/-])жц(?=[\s,;()/-])/g, "желт")
     .replace(/(?<=[\s,;()/-])(?:выс|вп)(?=[\s,;()/-])/g, "высокопрочный")
-    .replace(/(?<=[\s,;()/-])нерж(?=[\s,;()/-])/g, "нержавеющая");
+    .replace(/(?<=[\s,;()/-])нерж\.?(?=[\s,;()/-])/g, "нержавейка");
 
   return expanded
-    .split(/\s+/)
+    .split(/[\s,;]+/)
     .map((t) => t.trim())
+    .filter((t) => t.length > 0 && !SEARCH_STOP_WORDS.has(t))
+    .map(stemRussianFastenerToken)
     .filter((t) => t.length > 0)
     .slice(0, 8);
+}
+
+function expandTokenSynonyms(token: string): string[] {
+  const t = token.toLowerCase();
+  if (/^(оцинк|цинк|zn)/.test(t)) return ["цинк", "zn"];
+  if (/^(нерж|нержав|inox)/.test(t)) return ["нерж", "a2", "а2", "a4", "а4"];
+  if (/^(кислот)/.test(t)) return ["кислот", "a4", "а4"];
+  if (/^(гровер|пружин)/.test(t)) return ["гровер", "din 127", "пружин"];
+  if (/^(кузовн|увеличен)/.test(t)) return ["кузовн", "din 9021", "увеличен"];
+  if (/^(черн|оксид|фосфат)/.test(t)) return ["черн", "оксид", "фосфат"];
+  if (/^(латун)/.test(t)) return ["латун", "л63"];
+  return [t];
+}
+
+function extractSizeCandidate(tokens: string[]): { d: string; l: string } | null {
+  for (let i = 0; i < tokens.length; i++) {
+    const m1 = tokens[i].match(/^m?(\d+(?:[.,]\d+)?)x(\d+(?:[.,]\d+)?)$/i);
+    if (m1) {
+      return { d: m1[1].replace(",", "."), l: m1[2].replace(",", ".") };
+    }
+    if (i + 1 < tokens.length) {
+      const dMatch = tokens[i].match(/^m(\d+(?:[.,]\d+)?)$/i);
+      const lMatch = tokens[i + 1].match(/^(\d+(?:[.,]\d+)?)$/);
+      if (dMatch && lMatch) {
+        const prev = i > 0 ? tokens[i - 1] : "";
+        if (prev !== "din" && prev !== "iso" && prev !== "гост") {
+          return { d: dMatch[1].replace(",", "."), l: lMatch[1].replace(",", ".") };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function lookupStandardWithAnalogs(stdPhrase: string): string[] {
+  const norm = stdPhrase.trim().toLowerCase().replace(/\s+/g, " ");
+  const variants = new Set<string>([norm]);
+  try {
+    const db = getDb();
+    const rows = db
+      .prepare(
+        `SELECT code, analog_codes AS analogCodes
+         FROM standards
+         WHERE LOWER(code) = ?
+            OR LOWER(code) LIKE ?
+            OR LOWER(analog_codes) LIKE ?
+         LIMIT 20`
+      )
+      .all(norm, `${norm}-%`, `%${norm}%`) as Array<{
+      code: string;
+      analogCodes: string | null;
+    }>;
+
+    for (const r of rows) {
+      const codeNorm = r.code.trim().toLowerCase().replace(/\s+/g, " ");
+      // Префиксная защита: "din 93" не должен подтягивать "din 933" или "din 934"
+      if (codeNorm === norm || codeNorm.startsWith(`${norm}-`) || codeNorm.startsWith(`${norm} `)) {
+        variants.add(codeNorm);
+      }
+      if (r.analogCodes) {
+        try {
+          const parsed = JSON.parse(r.analogCodes);
+          if (Array.isArray(parsed)) {
+            for (const a of parsed) {
+              if (typeof a === "string" && a.trim().length > 0) {
+                const an = a.trim().toLowerCase().replace(/\s+/g, " ");
+                if (codeNorm === norm || codeNorm.startsWith(`${norm}-`) || an === norm || an.startsWith(`${norm}-`)) {
+                  variants.add(an);
+                  variants.add(codeNorm);
+                }
+              }
+            }
+          }
+        } catch {
+          // ignore invalid json
+        }
+      }
+    }
+  } catch {
+    // ignore lookup error
+  }
+  return Array.from(variants).slice(0, 8);
 }
 
 /**
@@ -396,7 +589,29 @@ function buildSearchWhereClause(
 
   if (params.q && params.q.trim().length > 0) {
     const tokens = normalizeSearchQuery(params.q);
-    for (const token of tokens) {
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i];
+      // Пара "DIN / ISO / ГОСТ <номер>" обрабатывается с границей токена и обратными аналогами,
+      // чтобы DIN 1 / DIN 93 / DIN 97 не цепляли DIN 125 / DIN 933 / DIN 975
+      if (
+        (token === "din" || token === "iso" || token === "гост") &&
+        i + 1 < tokens.length &&
+        /^\d[\d.-]*$/.test(tokens[i + 1])
+      ) {
+        const stdPhrase = `${token} ${tokens[i + 1]}`;
+        const stdVariants = lookupStandardWithAnalogs(stdPhrase);
+        const stdOrParts: string[] = [];
+        for (const v of stdVariants) {
+          stdOrParts.push(
+            "((' ' || LOWER(p.search_text) || ' ') LIKE ? OR LOWER(COALESCE(s.code, '')) = ? OR LOWER(COALESCE(s.code, '')) LIKE ?)"
+          );
+          args.push(`% ${v} %`, v, `${v}-%`);
+        }
+        where.push(`(${stdOrParts.join(" OR ")})`);
+        i += 1;
+        continue;
+      }
+
       // По артикулу (p.sku) ищем только если токен похож на артикул (el-... или >=5 цифр),
       // чтобы цифры стандарта вроде "975" не цепляли чужие товары с артикулом EL-102975
       const looksLikeSku = /^el[-_]?/i.test(token) || /^\d{5,}$/.test(token);
@@ -404,6 +619,19 @@ function buildSearchWhereClause(
         where.push("(p.search_text LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(p.sku) LIKE ?)");
         const pat = `%${token}%`;
         args.push(pat, pat, pat);
+        continue;
+      }
+
+      const synonyms = expandTokenSynonyms(token);
+      if (synonyms.length > 1) {
+        const orParts = synonyms.map(
+          () => "(LOWER(p.search_text) LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(COALESCE(s.code, '')) LIKE ?)"
+        );
+        where.push(`(${orParts.join(" OR ")})`);
+        for (const syn of synonyms) {
+          const pat = `%${syn}%`;
+          args.push(pat, pat, pat);
+        }
       } else {
         where.push("(p.search_text LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(COALESCE(s.code, '')) LIKE ?)");
         const pat = `%${token}%`;
@@ -466,22 +694,45 @@ export function searchPublicProductsAdvanced(
   const { whereSql, args } = buildSearchWhereClause(params);
 
   const stdPhrase = params.q ? extractStandardPhrase(params.q) : null;
-  let orderBySql = "p.benchmark_in_stock DESC, p.is_high_strength DESC, p.id ASC";
+  const qTokens = params.q ? normalizeSearchQuery(params.q) : [];
+  const sizePair = extractSizeCandidate(qTokens);
+  const orderParts: string[] = [];
   const orderArgs: unknown[] = [];
+
   if (stdPhrase) {
-    orderBySql = `
+    orderParts.push(`
       CASE
         WHEN LOWER(COALESCE(s.code, '')) = ? THEN 0
         WHEN LOWER(COALESCE(s.code, '')) LIKE ? THEN 1
         WHEN LOWER(p.name) LIKE ? THEN 2
         ELSE 3
-      END ASC,
-      p.benchmark_in_stock DESC,
-      p.is_high_strength DESC,
-      p.id ASC
-    `;
-    orderArgs.push(stdPhrase, `%${stdPhrase}%`, `%${stdPhrase}%`);
+      END ASC
+    `);
+    orderArgs.push(stdPhrase, `${stdPhrase}-%`, `%${stdPhrase}%`);
   }
+
+  if (sizePair) {
+    const lenNum = Number.parseFloat(sizePair.l);
+    if (Number.isFinite(lenNum) && lenNum > 0) {
+      orderParts.push(`
+        CASE
+          WHEN (UPPER(COALESCE(p.diameter, '')) IN (UPPER(?), UPPER(?)) AND ABS(COALESCE(p.length_mm, -1) - ?) < 0.05) THEN 0
+          WHEN LOWER(p.search_text) LIKE ? THEN 1
+          ELSE 2
+        END ASC
+      `);
+      orderArgs.push(`M${sizePair.d}`, sizePair.d, lenNum, `%${sizePair.d}x${sizePair.l}%`);
+    }
+  }
+
+  // Приоритет своего склада (lomonosovQty > 0), затем наличие у поставщиков и высокопрочность
+  orderParts.push(
+    "CASE WHEN lomonosovQty > 0 THEN 0 ELSE 1 END ASC",
+    "p.benchmark_in_stock DESC",
+    "p.is_high_strength DESC",
+    "p.id ASC"
+  );
+  const orderBySql = orderParts.join(", ");
 
   const sql = `
     ${BASE_SELECT}
