@@ -1,3 +1,4 @@
+import type { SafetyAuditReport } from "@/lib/pricing/price-engine";
 import type { InnScoringResult } from "./inn-scoring";
 import { telegramApiRequest } from "./telegram-transport";
 
@@ -200,5 +201,87 @@ export async function notifyOrderToTelegramGroup(
     `[TG_NOTIFY] НЕ УДАЛОСЬ доставить заказ ${payload.orderNumber} в Telegram после ${delaysMs.length} попыток:`,
     lastErr instanceof Error ? lastErr.message : String(lastErr)
   );
+  return false;
+}
+
+/**
+ * Авто-пуш в закрытую группу Telegram при срабатывании предохранителей Ценового радара (10% / 20%).
+ */
+export async function notifyPriceRadarSafetyToTelegram(
+  report: SafetyAuditReport
+): Promise<boolean> {
+  if (report.newlyFrozenCount === 0 && report.alarms10Count === 0) {
+    return false;
+  }
+
+  const token =
+    process.env.TELEGRAM_OWNER_BOT_TOKEN?.trim() ||
+    process.env.TELEGRAM_ORDER_BOT_TOKEN?.trim();
+  const chatId = process.env.TELEGRAM_ADMIN_CHAT_ID?.trim();
+  if (!token || !chatId) {
+    console.error(
+      "[TG_RADAR] Пропуск алерта предохранителей 10%/20%: не задан токен или TELEGRAM_ADMIN_CHAT_ID"
+    );
+    return false;
+  }
+
+  const siteUrl = (
+    process.env.NEXT_PUBLIC_SITE_URL || "https://elar.group"
+  ).replace(/\/$/, "");
+
+  const lines: string[] = [
+    "🛡️ ЦЕНОВОЙ РАДАР ELAR — ПРЕДОХРАНИТЕЛИ (10% / 20%)",
+    `• Проверено SKU: ${report.checkedProducts}`,
+    `• Заморожено новых (>=20% убытка): ${report.newlyFrozenCount} (всего в заморозке: ${report.frozen20Count})`,
+    `• Алярмов (>10% убытка): ${report.alarms10Count}`,
+  ];
+
+  if (report.sampleFrozen.length > 0) {
+    lines.push("", "🔴 Новые заморозки (>=20%):");
+    for (const it of report.sampleFrozen.slice(0, 5)) {
+      const src = it.costSource === "OWN_WAREHOUSE" ? "склад" : "закупка";
+      lines.push(
+        `– ${it.sku} ${it.name}: витрина ${formatRub(it.sellPrice)} ₽ vs ${src} ${formatRub(it.costPrice)} ₽ (-${it.lossPct}%)`
+      );
+    }
+  }
+
+  if (report.sampleAlarms.length > 0) {
+    lines.push("", "🟡 Алярмы (>10%):");
+    for (const it of report.sampleAlarms.slice(0, 5)) {
+      const src = it.costSource === "OWN_WAREHOUSE" ? "склад" : "закупка";
+      lines.push(
+        `– ${it.sku} ${it.name}: витрина ${formatRub(it.sellPrice)} ₽ vs ${src} ${formatRub(it.costPrice)} ₽ (-${it.lossPct}%)`
+      );
+    }
+  }
+
+  lines.push("", `🔧 Админка: ${siteUrl}/admin`);
+  const text = lines.join("\n").slice(0, 3900);
+
+  const delaysMs = [0, 1500, 3000];
+  for (let attempt = 0; attempt < delaysMs.length; attempt++) {
+    if (delaysMs[attempt] > 0) {
+      await new Promise((r) => setTimeout(r, delaysMs[attempt]));
+    }
+    try {
+      await telegramApiRequest(
+        token,
+        "sendMessage",
+        {
+          chat_id: chatId,
+          text,
+          disable_web_page_preview: true,
+        },
+        15000
+      );
+      return true;
+    } catch (err) {
+      console.error(
+        `[TG_RADAR] Ошибка отправки алерта 10%/20% (попытка ${attempt + 1}/${delaysMs.length}):`,
+        err instanceof Error ? err.message : String(err)
+      );
+    }
+  }
   return false;
 }

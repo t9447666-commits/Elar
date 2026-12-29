@@ -1,5 +1,8 @@
+import fs from "node:fs";
+import path from "node:path";
 import { closeDb, getDb } from "../../src/lib/db";
 import { initializeSchema } from "../../src/lib/db/schema";
+import { notifyPriceRadarSafetyToTelegram } from "../../src/lib/integrations/telegram-notify";
 import { sanitizeHtmlForParser } from "../../src/lib/parser/html-sanitizer";
 import { runOpenSuppliersSync } from "../../src/lib/parser/open-suppliers-sync";
 import { runOpmSkladSync } from "../../src/lib/parser/opm-sklad-sync";
@@ -9,6 +12,23 @@ import {
   recalculateLowestMarketPrices,
   type CompetitorPriceRowInput,
 } from "../../src/lib/pricing/price-engine";
+
+function loadLocalEnv(): void {
+  const envPath = path.join(process.cwd(), ".env");
+  if (!fs.existsSync(envPath)) return;
+  for (const line of fs.readFileSync(envPath, "utf-8").split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eqIdx = trimmed.indexOf("=");
+    if (eqIdx <= 0) continue;
+    const key = trimmed.slice(0, eqIdx).trim();
+    const val = trimmed.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, "");
+    if (!process.env[key]) {
+      process.env[key] = val;
+    }
+  }
+}
+loadLocalEnv();
 
 /**
  * 1. Синхронизирует эталонные цены smetiz.ru из products.benchmark_price_rub
@@ -187,8 +207,20 @@ export async function runPriceRadarCycle(options?: {
     `  💰 Пересчет «Ниже всех конкурентов»: оценено=${recalc.evaluatedProducts}, снижено/обновлено=${recalc.repricedProducts}, карантин(>40%)=${recalc.quarantinedOffers}`
   );
   console.log(
-    `  🛡️ Аудит предохранителей (10% / 20%): проверено=${recalc.safety.checkedProducts}, алярмов(>10%)=${recalc.safety.alarms10Count}, заморожено(>=20%)=${recalc.safety.frozen20Count}`
+    `  🛡️ Аудит предохранителей (10% / 20%): проверено=${recalc.safety.checkedProducts}, алярмов(>10%)=${recalc.safety.alarms10Count}, заморожено новых(>=20%)=${recalc.safety.newlyFrozenCount}, всего(>=20%)=${recalc.safety.frozen20Count}`
   );
+
+  if (recalc.safety.newlyFrozenCount > 0 || recalc.safety.alarms10Count > 0) {
+    const sent = await notifyPriceRadarSafetyToTelegram(recalc.safety).catch(
+      (err) => {
+        console.error("  ⚠️ [TG_RADAR] Сбой отправки алерта:", err);
+        return false;
+      }
+    );
+    console.log(
+      `  📣 Авто-пуш предохранителей в Telegram: ${sent ? "отправлен" : "пропущен/ошибка"}`
+    );
+  }
 
   closeDb();
 }

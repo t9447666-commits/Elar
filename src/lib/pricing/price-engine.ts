@@ -20,11 +20,23 @@ export interface PriceImportReport {
   skippedRows: number;
 }
 
+export interface SafetyAuditSampleItem {
+  sku: string;
+  name: string;
+  sellPrice: number;
+  costPrice: number;
+  lossPct: number;
+  costSource: "OWN_WAREHOUSE" | "COMPETITOR";
+}
+
 export interface SafetyAuditReport {
   checkedProducts: number;
   alarms10Count: number;
   frozen20Count: number;
+  newlyFrozenCount: number;
   emergencyStopActive: boolean;
+  sampleFrozen: SafetyAuditSampleItem[];
+  sampleAlarms: SafetyAuditSampleItem[];
 }
 
 export interface LowestMarketRecalcReport {
@@ -364,31 +376,44 @@ export function runSafetyKillswitchAudit(): SafetyAuditReport {
   const alarmPct = Number.parseFloat(alarmRow?.value || "10");
   const killPct = Number.parseFloat(killRow?.value || "20");
 
-  // Сравниваем цену витрины с лучшей известной закупочной ценой среди конкурентов
+  // Сравниваем цену витрины с лучшей известной себестоимостью: свой склад (cost_price_rub × pack_pieces) или лучшая перекупка
   const rows = db
     .prepare(
       `SELECT
         p.id,
         p.sku,
         p.name,
+        COALESCE(p.pack_pieces, 1) AS packPieces,
         p.price_per_pack_rub AS sellPrice,
         p.is_frozen AS isFrozen,
-        MIN(co.price_rub) AS bestBuyoutPrice,
-        MAX(COALESCE(ws.allow_negative_margin, 0)) AS isOwnLiquidation
+        (
+          SELECT MIN(co.price_rub)
+          FROM competitor_offers co
+          WHERE co.product_id = p.id AND co.in_stock = 1 AND co.price_rub > 0
+        ) AS bestCompetitorPrice,
+        (
+          SELECT AVG(ws.cost_price_rub)
+          FROM warehouse_stock ws
+          WHERE ws.product_id = p.id AND ws.qty_available > 0 AND ws.cost_price_rub > 0
+        ) AS ownPieceCost,
+        (
+          SELECT MAX(COALESCE(ws.allow_negative_margin, 0))
+          FROM warehouse_stock ws
+          WHERE ws.product_id = p.id AND ws.qty_available > 0
+        ) AS isOwnLiquidation
       FROM products p
-      JOIN competitor_offers co ON co.product_id = p.id AND co.in_stock = 1 AND co.price_rub > 0
-      LEFT JOIN warehouse_stock ws ON ws.product_id = p.id AND ws.qty_available > 0
-      WHERE p.is_active = 1 AND p.price_per_pack_rub > 0
-      GROUP BY p.id`
+      WHERE p.is_active = 1 AND p.price_per_pack_rub > 0`
     )
     .all() as Array<{
     id: number;
     sku: string;
     name: string;
+    packPieces: number;
     sellPrice: number;
     isFrozen: number;
-    bestBuyoutPrice: number;
-    isOwnLiquidation: number;
+    bestCompetitorPrice: number | null;
+    ownPieceCost: number | null;
+    isOwnLiquidation: number | null;
   }>;
 
   const freezeStmt = db.prepare(`
@@ -404,19 +429,55 @@ export function runSafetyKillswitchAudit(): SafetyAuditReport {
     VALUES (?, ?, ?, ?)
   `);
 
+  let checkedProducts = 0;
   let alarms10Count = 0;
   let frozen20Count = 0;
+  let newlyFrozenCount = 0;
+  const sampleFrozen: SafetyAuditSampleItem[] = [];
+  const sampleAlarms: SafetyAuditSampleItem[] = [];
 
   const tx = db.transaction(() => {
     for (const r of rows) {
-      if (r.bestBuyoutPrice <= r.sellPrice) continue;
+      const packPieces = Math.max(1, r.packPieces || 1);
+      const ownPackCost =
+        r.ownPieceCost && r.ownPieceCost > 0
+          ? Math.round(r.ownPieceCost * packPieces * 100) / 100
+          : null;
+      const compPackCost =
+        r.bestCompetitorPrice && r.bestCompetitorPrice > 0
+          ? Math.round(r.bestCompetitorPrice * 100) / 100
+          : null;
 
-      const lossPct =
-        ((r.bestBuyoutPrice - r.sellPrice) / r.bestBuyoutPrice) * 100;
+      let effectiveCost: number | null = null;
+      let costSource: "OWN_WAREHOUSE" | "COMPETITOR" = "COMPETITOR";
+      if (ownPackCost !== null && compPackCost !== null) {
+        if (ownPackCost <= compPackCost) {
+          effectiveCost = ownPackCost;
+          costSource = "OWN_WAREHOUSE";
+        } else {
+          effectiveCost = compPackCost;
+          costSource = "COMPETITOR";
+        }
+      } else if (ownPackCost !== null) {
+        effectiveCost = ownPackCost;
+        costSource = "OWN_WAREHOUSE";
+      } else if (compPackCost !== null) {
+        effectiveCost = compPackCost;
+        costSource = "COMPETITOR";
+      }
+
+      if (effectiveCost === null || effectiveCost <= 0) continue;
+      checkedProducts += 1;
+      if (effectiveCost <= r.sellPrice) continue;
+
+      const lossPct = ((effectiveCost - r.sellPrice) / effectiveCost) * 100;
+      const roundedLoss = Math.round(lossPct * 10) / 10;
+      const srcLabel =
+        costSource === "OWN_WAREHOUSE" ? "себест. склада" : "закупка";
 
       if (lossPct >= killPct && r.isOwnLiquidation !== 1) {
         if (r.isFrozen === 0) {
-          const reason = `Авто-рубильник: убыток ${lossPct.toFixed(1)}% (витрина ${r.sellPrice} ₽ vs закупка ${r.bestBuyoutPrice} ₽)`;
+          const reason = `Авто-рубильник: убыток ${lossPct.toFixed(1)}% (витрина ${r.sellPrice} ₽ vs ${srcLabel} ${effectiveCost} ₽)`;
           freezeStmt.run(reason, r.id);
           logStmt.run(
             "KILLSWITCH_20",
@@ -425,25 +486,48 @@ export function runSafetyKillswitchAudit(): SafetyAuditReport {
             JSON.stringify({
               sku: r.sku,
               sellPrice: r.sellPrice,
-              bestBuyoutPrice: r.bestBuyoutPrice,
-              lossPct: Math.round(lossPct * 10) / 10,
+              bestBuyoutPrice: effectiveCost,
+              costSource,
+              lossPct: roundedLoss,
             })
           );
+          newlyFrozenCount += 1;
+          if (sampleFrozen.length < 10) {
+            sampleFrozen.push({
+              sku: r.sku,
+              name: r.name,
+              sellPrice: r.sellPrice,
+              costPrice: effectiveCost,
+              lossPct: roundedLoss,
+              costSource,
+            });
+          }
         }
         frozen20Count += 1;
-      } else if (lossPct > alarmPct) {
+      } else if (lossPct > alarmPct && r.isFrozen === 0) {
         alarms10Count += 1;
         logStmt.run(
           "ALARM_10",
           r.id,
-          `#${r.sku} ${r.name}: убыток ${lossPct.toFixed(1)}% (витрина ${r.sellPrice} ₽ vs закупка ${r.bestBuyoutPrice} ₽)`,
+          `#${r.sku} ${r.name}: убыток ${lossPct.toFixed(1)}% (витрина ${r.sellPrice} ₽ vs ${srcLabel} ${effectiveCost} ₽)`,
           JSON.stringify({
             sku: r.sku,
             sellPrice: r.sellPrice,
-            bestBuyoutPrice: r.bestBuyoutPrice,
-            lossPct: Math.round(lossPct * 10) / 10,
+            bestBuyoutPrice: effectiveCost,
+            costSource,
+            lossPct: roundedLoss,
           })
         );
+        if (sampleAlarms.length < 10) {
+          sampleAlarms.push({
+            sku: r.sku,
+            name: r.name,
+            sellPrice: r.sellPrice,
+            costPrice: effectiveCost,
+            lossPct: roundedLoss,
+            costSource,
+          });
+        }
       }
     }
   });
@@ -451,10 +535,13 @@ export function runSafetyKillswitchAudit(): SafetyAuditReport {
   tx();
 
   return {
-    checkedProducts: rows.length,
+    checkedProducts,
     alarms10Count,
     frozen20Count,
+    newlyFrozenCount,
     emergencyStopActive,
+    sampleFrozen,
+    sampleAlarms,
   };
 }
 

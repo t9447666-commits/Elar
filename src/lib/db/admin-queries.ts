@@ -232,11 +232,13 @@ export interface OrderProcurementItemDTO {
   productId: number | null;
   sku: string;
   name: string;
+  packPieces: number;
   qtyPacks: number;
   unitPriceRub: number;
   lineTotalRub: number;
   ownWarehouseQty: number;
   ownWarehouseCostRub: number;
+  ownWarehousePackCostRub: number;
   ownWarehouseLocation: string | null;
   competitorOffers: ProcurementOfferDTO[];
   bestBuyoutPriceRub: number | null;
@@ -300,10 +302,19 @@ export function getAdminOrderProcurementRadar(
 
   const rawItems = db
     .prepare(
-      `SELECT id, product_id AS productId, sku, name, qty, unit_price_rub AS unitPriceRub, line_total_rub AS lineTotalRub
-       FROM order_items
-       WHERE order_id = ?
-       ORDER BY id ASC`
+      `SELECT
+        oi.id,
+        oi.product_id AS productId,
+        oi.sku,
+        oi.name,
+        oi.qty,
+        oi.unit_price_rub AS unitPriceRub,
+        oi.line_total_rub AS lineTotalRub,
+        COALESCE(p.pack_pieces, 1) AS packPieces
+       FROM order_items oi
+       LEFT JOIN products p ON p.id = oi.product_id
+       WHERE oi.order_id = ?
+       ORDER BY oi.id ASC`
     )
     .all(orderId) as Array<{
     id: number;
@@ -313,6 +324,7 @@ export function getAdminOrderProcurementRadar(
     qty: number;
     unitPriceRub: number;
     lineTotalRub: number;
+    packPieces: number;
   }>;
 
   const stockStmt = db.prepare(
@@ -360,8 +372,11 @@ export function getAdminOrderProcurementRadar(
       inStock: o.inStock === 1,
     }));
 
+    const packPieces = Math.max(1, it.packPieces || 1);
     const ownWarehouseQty = stock?.totalQty ?? 0;
     const ownWarehouseCostRub = Math.round((stock?.avgCost ?? 0) * 100) / 100;
+    const ownWarehousePackCostRub =
+      Math.round(ownWarehouseCostRub * packPieces * 100) / 100;
 
     // Для перекупки берем самую дешевую цену среди конкурентов (приоритетно не smetiz, или лучшую в наличии)
     const bestOffer =
@@ -373,18 +388,18 @@ export function getAdminOrderProcurementRadar(
     const bestBuyoutPriceRub = bestOffer ? bestOffer.priceRub : null;
     const bestBuyoutCompetitorName = bestOffer ? bestOffer.competitorName : null;
 
-    // Оценочная себестоимость единицы: если есть свой склад и известна себестоимость — берем его, иначе лучшую перекупку
-    const effectiveUnitCost =
+    // Оценочная себестоимость 1 упаковки: если есть свой склад — себестоимость 1 шт × pack_pieces; иначе лучшая перекупка (уже за уп.)
+    const effectivePackCost =
       ownWarehouseQty > 0 && ownWarehouseCostRub > 0
-        ? ownWarehouseCostRub
+        ? ownWarehousePackCostRub
         : bestBuyoutPriceRub;
 
     let estimatedProfitRub: number | null = null;
     let estimatedMarginPct: number | null = null;
     let riskLevel: OrderProcurementItemDTO["riskLevel"] = "NO_DATA";
 
-    if (effectiveUnitCost !== null && effectiveUnitCost > 0) {
-      const lineCost = effectiveUnitCost * it.qty;
+    if (effectivePackCost !== null && effectivePackCost > 0) {
+      const lineCost = effectivePackCost * it.qty;
       totalEstimatedCostRub += lineCost;
       estimatedProfitRub = Math.round((it.lineTotalRub - lineCost) * 100) / 100;
       estimatedMarginPct =
@@ -402,11 +417,13 @@ export function getAdminOrderProcurementRadar(
       productId: it.productId,
       sku: it.sku,
       name: it.name,
+      packPieces,
       qtyPacks: it.qty,
       unitPriceRub: it.unitPriceRub,
       lineTotalRub: it.lineTotalRub,
       ownWarehouseQty,
       ownWarehouseCostRub,
+      ownWarehousePackCostRub,
       ownWarehouseLocation: stock?.location ?? null,
       competitorOffers,
       bestBuyoutPriceRub,

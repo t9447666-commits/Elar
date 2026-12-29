@@ -47,7 +47,7 @@ async function RadarContent({ params }: PageProps) {
         : "🟡 ПРОВЕРИТЬ";
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-[#0f172a]">
+    <div className="min-h-dvh bg-[#f8fafc] text-[#0f172a]">
       <header className="bg-[#0f172a] text-white border-b border-slate-800 px-4 sm:px-6 py-3">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -179,7 +179,10 @@ async function RadarContent({ params }: PageProps) {
                     {hasOwn && (
                       <div className="text-emerald-700 mt-0.5">
                         {item.ownWarehouseLocation}: себест.{" "}
-                        {formatRub(item.ownWarehouseCostRub)} ₽
+                        {formatRub(item.ownWarehouseCostRub)} ₽/шт
+                        {item.packPieces > 1
+                          ? ` × ${item.packPieces} шт = ${formatRub(item.ownWarehousePackCostRub)} ₽/уп`
+                          : ""}
                       </div>
                     )}
                   </div>

@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentAdminRole } from "@/lib/auth/admin-auth";
+import { notifyPriceRadarSafetyToTelegram } from "@/lib/integrations/telegram-notify";
 import { parseExcelBufferToPriceRows } from "@/lib/parser/open-suppliers-sync";
 import {
   importCompetitorPriceRows,
   parseCompetitorCsvText,
+  runSafetyKillswitchAudit,
 } from "@/lib/pricing/price-engine";
 
 export async function POST(request: NextRequest) {
@@ -62,7 +64,13 @@ export async function POST(request: NextRequest) {
       }
 
       const report = importCompetitorPriceRows(competitorCode, rows);
-      return NextResponse.json({ ok: true, report });
+      const safety = runSafetyKillswitchAudit();
+      if (safety.newlyFrozenCount > 0 || safety.alarms10Count > 0) {
+        void notifyPriceRadarSafetyToTelegram(safety).catch((e) =>
+          console.error("[RADAR_IMPORT] Ошибка TG-пуша 10%/20%:", e)
+        );
+      }
+      return NextResponse.json({ ok: true, report, safety });
     }
 
     const body = (await request.json()) as {
@@ -88,7 +96,13 @@ export async function POST(request: NextRequest) {
     }
 
     const report = importCompetitorPriceRows(competitorCode, rows);
-    return NextResponse.json({ ok: true, report });
+    const safety = runSafetyKillswitchAudit();
+    if (safety.newlyFrozenCount > 0 || safety.alarms10Count > 0) {
+      void notifyPriceRadarSafetyToTelegram(safety).catch((e) =>
+        console.error("[RADAR_IMPORT] Ошибка TG-пуша 10%/20%:", e)
+      );
+    }
+    return NextResponse.json({ ok: true, report, safety });
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Ошибка загрузки прайс-листа";
