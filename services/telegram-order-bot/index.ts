@@ -389,10 +389,11 @@ async function handleUpdate(upd: TgUpdate) {
       [
         "🔩 Бот оптовых заказов ELAR.GROUP (только ЮЛ и ИП с НДС 22%, от 30 000 ₽).",
         "",
-        "Отправьте список крепежа текстом (или файл .csv / .txt), например:",
+        "Отправьте список крепежа текстом (или файл .xlsx / .xls / .pdf / .csv / .txt), например:",
         "Болт М12х50 DIN 933 8.8 цб - 500 шт",
         "Гайка М12 DIN 934 - 1500 шт",
         "",
+        `Продолжая оформление заявки, вы соглашаетесь с Политикой обработки ПДн (152-ФЗ): ${SITE_URL}/privacy`,
         "Для сброса нажмите /cancel",
       ].join("\n")
     );
@@ -417,8 +418,7 @@ async function handleUpdate(upd: TgUpdate) {
         if (ADMIN_CHAT_ID) {
           const senderLabel = msg.from?.username
             ? `@${msg.from.username}`
-            : [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(" ") ||
-              `ID ${chatId}`;
+            : `ID ${chatId}`;
           await tgCall("sendDocument", {
             chat_id: ADMIN_CHAT_ID,
             document: msg.document.file_id,
@@ -526,7 +526,7 @@ async function handleUpdate(upd: TgUpdate) {
       });
       await sendText(
         chatId,
-        `Организация: ${company.name}\nВведите контактный телефон для связи и отправки счета:`
+        `Организация: ${company.name}\nВведите контактный телефон для связи и отправки счета.\n\nОтправляя номер телефона, вы подтверждаете согласие на обработку ПДн по Политике ELAR.GROUP: ${SITE_URL}/privacy`
       );
       return;
     }
@@ -557,7 +557,7 @@ async function handleUpdate(upd: TgUpdate) {
     });
     await sendText(
       chatId,
-      `Организация: ${text}\nВведите контактный телефон для связи и отправки счета:`
+      `Организация: ${text}\nВведите контактный телефон для связи и отправки счета.\n\nОтправляя номер телефона, вы подтверждаете согласие на обработку ПДн по Политике ELAR.GROUP: ${SITE_URL}/privacy`
     );
     return;
   }

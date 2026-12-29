@@ -1,3 +1,5 @@
+import { getDb } from "@/lib/db";
+
 export interface CompanyByInnResult {
   inn: string;
   validChecksum: boolean;
@@ -10,6 +12,116 @@ export interface CompanyByInnResult {
   status: string;
   fromDadata: boolean;
   manualFallback: boolean;
+}
+
+const CACHE_TTL_FOUND_DAYS = 14;
+const CACHE_TTL_NOT_FOUND_DAYS = 1;
+let innCacheTableReady = false;
+
+function ensureInnCacheTable(): void {
+  if (innCacheTableReady) return;
+  const db = getDb();
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS inn_company_cache (
+      inn TEXT PRIMARY KEY,
+      entity_type TEXT NOT NULL,
+      name TEXT NOT NULL DEFAULT '',
+      full_name TEXT NOT NULL DEFAULT '',
+      kpp TEXT,
+      ogrn TEXT,
+      address TEXT,
+      status TEXT NOT NULL DEFAULT 'ACTIVE',
+      from_dadata INTEGER NOT NULL DEFAULT 1,
+      checked_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
+  innCacheTableReady = true;
+}
+
+interface CachedCompanyRow {
+  inn: string;
+  entity_type: "UL" | "IP";
+  name: string;
+  full_name: string;
+  kpp: string | null;
+  ogrn: string | null;
+  address: string | null;
+  status: string;
+  from_dadata: number;
+  checked_at: string;
+}
+
+function readCachedCompany(inn: string): CompanyByInnResult | null {
+  try {
+    ensureInnCacheTable();
+    const db = getDb();
+    const row = db
+      .prepare(
+        `SELECT inn, entity_type, name, full_name, kpp, ogrn, address, status, from_dadata, checked_at
+         FROM inn_company_cache WHERE inn = ? LIMIT 1`
+      )
+      .get(inn) as CachedCompanyRow | undefined;
+    if (!row) return null;
+
+    const checkedMs = Date.parse(
+      row.checked_at.includes("T") ? row.checked_at : `${row.checked_at.replace(" ", "T")}Z`
+    );
+    const ttlDays =
+      row.status === "NOT_FOUND" ? CACHE_TTL_NOT_FOUND_DAYS : CACHE_TTL_FOUND_DAYS;
+    if (!Number.isFinite(checkedMs) || Date.now() - checkedMs > ttlDays * 24 * 60 * 60 * 1000) {
+      return null;
+    }
+
+    return {
+      inn: row.inn,
+      validChecksum: true,
+      entityType: row.entity_type === "IP" ? "IP" : "UL",
+      name: row.name,
+      fullName: row.full_name,
+      kpp: row.kpp,
+      ogrn: row.ogrn,
+      address: row.address,
+      status: row.status,
+      fromDadata: row.from_dadata === 1,
+      manualFallback: row.status === "NOT_FOUND" || !row.name,
+    };
+  } catch (err) {
+    console.error("[DADATA_CACHE] Ошибка чтения кэша ИНН:", err);
+    return null;
+  }
+}
+
+function writeCachedCompany(result: CompanyByInnResult): void {
+  if (!result.fromDadata) return;
+  try {
+    ensureInnCacheTable();
+    const db = getDb();
+    db.prepare(
+      `INSERT INTO inn_company_cache (inn, entity_type, name, full_name, kpp, ogrn, address, status, from_dadata, checked_at)
+       VALUES (@inn, @entityType, @name, @fullName, @kpp, @ogrn, @address, @status, 1, datetime('now'))
+       ON CONFLICT(inn) DO UPDATE SET
+         entity_type = excluded.entity_type,
+         name = excluded.name,
+         full_name = excluded.full_name,
+         kpp = excluded.kpp,
+         ogrn = excluded.ogrn,
+         address = excluded.address,
+         status = excluded.status,
+         from_dadata = 1,
+         checked_at = datetime('now')`
+    ).run({
+      inn: result.inn,
+      entityType: result.entityType,
+      name: result.name,
+      fullName: result.fullName,
+      kpp: result.kpp,
+      ogrn: result.ogrn,
+      address: result.address,
+      status: result.status,
+    });
+  } catch (err) {
+    console.error("[DADATA_CACHE] Ошибка записи кэша ИНН:", err);
+  }
 }
 
 /**
@@ -64,6 +176,11 @@ export async function lookupCompanyByInn(
     return null;
   }
 
+  const cached = readCachedCompany(check.inn);
+  if (cached) {
+    return cached;
+  }
+
   const apiKey = process.env.DADATA_API_KEY?.trim();
   if (!apiKey) {
     return {
@@ -115,7 +232,7 @@ export async function lookupCompanyByInn(
 
     const item = json.suggestions?.[0];
     if (!item?.data) {
-      return {
+      const notFoundResult: CompanyByInnResult = {
         inn: check.inn,
         validChecksum: true,
         entityType: check.entityType,
@@ -128,9 +245,11 @@ export async function lookupCompanyByInn(
         fromDadata: true,
         manualFallback: true,
       };
+      writeCachedCompany(notFoundResult);
+      return notFoundResult;
     }
 
-    return {
+    const foundResult: CompanyByInnResult = {
       inn: check.inn,
       validChecksum: true,
       entityType: check.entityType,
@@ -143,6 +262,8 @@ export async function lookupCompanyByInn(
       fromDadata: true,
       manualFallback: false,
     };
+    writeCachedCompany(foundResult);
+    return foundResult;
   } catch {
     return {
       inn: check.inn,

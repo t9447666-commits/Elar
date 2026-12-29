@@ -11,6 +11,12 @@ export async function POST(request: NextRequest) {
   if (!role) {
     return NextResponse.json({ error: "Требуется авторизация" }, { status: 401 });
   }
+  if (role !== "OWNER") {
+    return NextResponse.json(
+      { error: "Импорт прайсов конкурентов доступен только владельцу" },
+      { status: 403 }
+    );
+  }
 
   try {
     const contentType = request.headers.get("content-type") || "";

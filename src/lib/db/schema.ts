@@ -232,6 +232,28 @@ CREATE TABLE IF NOT EXISTS pallet_shares (
   total_weight_kg REAL NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS inn_company_cache (
+  inn TEXT PRIMARY KEY,
+  entity_type TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  full_name TEXT NOT NULL DEFAULT '',
+  kpp TEXT,
+  ogrn TEXT,
+  address TEXT,
+  status TEXT NOT NULL DEFAULT 'ACTIVE',
+  from_dadata INTEGER NOT NULL DEFAULT 1,
+  checked_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS admin_otp_challenges (
+  challenge_id TEXT PRIMARY KEY,
+  code_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('OWNER', 'MANAGER')),
+  expires_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `;
 
 interface CompetitorSeed {

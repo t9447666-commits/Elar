@@ -11,7 +11,6 @@ import {
 
 async function AdminContent() {
   const role = await getCurrentAdminRole();
-  const competitors = getAdminCompetitorsList();
 
   if (!role) {
     return (
@@ -21,11 +20,12 @@ async function AdminContent() {
         initialDiscounts={[]}
         initialWarehouse={[]}
         initialFeedback={[]}
-        competitors={competitors}
+        competitors={[]}
       />
     );
   }
 
+  const competitors = role === "OWNER" ? getAdminCompetitorsList() : [];
   const [orders, discounts, warehouse, feedback] = await Promise.all([
     Promise.resolve(getAdminOrders(100)),
     Promise.resolve(getManagerDiscounts()),

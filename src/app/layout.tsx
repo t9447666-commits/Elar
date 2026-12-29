@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import AnalyticsTracker from "@/components/AnalyticsTracker";
+import CookieBanner from "@/components/CookieBanner";
 import { COMPANY_REQUISITES } from "@/lib/company/requisites";
 import "./globals.css";
 
@@ -99,6 +100,7 @@ export default function RootLayout({
         ) : null}
         <AnalyticsTracker />
         {children}
+        <CookieBanner />
       </body>
     </html>
   );

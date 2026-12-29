@@ -186,7 +186,7 @@ export default function AdminDashboard({
         return;
       }
       setRole(data.role);
-      await refreshAll();
+      window.location.reload();
     } catch {
       setAuthError("Сетевая ошибка");
     } finally {
@@ -471,9 +471,14 @@ export default function AdminDashboard({
               { id: "orders", label: `Заказы и ИНН-скоринг (${orders.length})` },
               { id: "discounts", label: "Ручные скидки менеджера" },
               { id: "warehouse", label: "Свой склад ЭЛАР" },
-              { id: "radar", label: "Импорт прайсов конкурентов (1 клик)" },
+              ...(role === "OWNER"
+                ? [{ id: "radar", label: "Импорт прайсов конкурентов (1 клик)" }]
+                : []),
               { id: "feedback", label: `💡 Предложить доработку (${feedbackList.length})` },
-            ] as const
+            ] as ReadonlyArray<{
+              id: "orders" | "discounts" | "warehouse" | "radar" | "feedback";
+              label: string;
+            }>
           ).map((t) => (
             <button
               key={t.id}
@@ -740,8 +745,8 @@ export default function AdminDashboard({
           </div>
         )}
 
-        {/* 4. Импорт прайсов конкурентов в 1 клик */}
-        {tab === "radar" && (
+        {/* 4. Импорт прайсов конкурентов в 1 клик (только OWNER) */}
+        {tab === "radar" && role === "OWNER" && (
           <form
             onSubmit={handleImportCompetitorCsv}
             className="rounded-lg bg-white border border-[#e2e8f0] p-4 space-y-3"

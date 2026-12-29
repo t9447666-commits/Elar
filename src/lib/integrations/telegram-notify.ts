@@ -99,10 +99,10 @@ export function formatOrderTelegramMessage(
   ];
 
   if (p.address) {
-    lines.push(`• Адрес: ${p.address}`);
+    lines.push(`• Адрес (ЕГРЮЛ): ${p.address}`);
   }
   lines.push(
-    `• Контакт: ${p.contactName || "Не указан"} | Тел: ${p.contactPhone}${p.contactEmail ? ` | ${p.contactEmail}` : ""}`
+    "• Контакты (152-ФЗ): скрыты в Telegram — открыть в карточке /admin"
   );
   if (p.deliveryComment) {
     lines.push(`• Комментарий: ${p.deliveryComment}`);
