@@ -32,7 +32,15 @@ export function buildPalletMessageText(
   return lines.join("\n");
 }
 
-export function getMessengerLinks(messageText: string) {
+function sanitizeTelegramStartParam(raw: string): string {
+  const cleaned = raw.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
+  return cleaned || "site";
+}
+
+export function getMessengerLinks(
+  messageText: string,
+  telegramStartParam = "site"
+) {
   const encoded = encodeURIComponent(messageText);
 
   const tgBase =
@@ -46,8 +54,13 @@ export function getMessengerLinks(messageText: string) {
   const waSep = waBase.includes("?") ? "&" : "?";
   const maxSep = maxBase.includes("?") ? "&" : "?";
 
+  const isTelegramBot = /bot(?:$|[/?#])/i.test(tgBase);
+  const tgUrl = isTelegramBot
+    ? `${tgBase}${tgSep}start=${encodeURIComponent(sanitizeTelegramStartParam(telegramStartParam))}`
+    : `${tgBase}${tgSep}text=${encoded}`;
+
   return {
-    telegram: `${tgBase}${tgSep}text=${encoded}`,
+    telegram: tgUrl,
     whatsapp: `${waBase}${waSep}text=${encoded}`,
     max: `${maxBase}${maxSep}text=${encoded}`,
   };

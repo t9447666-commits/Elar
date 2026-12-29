@@ -369,6 +369,20 @@ async function handleUpdate(upd: TgUpdate) {
       }
     }
 
+    if (payload === "spec") {
+      chatStates.set(chatId, { step: "WAIT_SPEC" });
+      await sendText(
+        chatId,
+        [
+          "📎 Отправьте вашу спецификацию прямо сюда — файлом (.csv / .tsv / .txt) или текстом (до 150 позиций).",
+          "",
+          "Я сразу подберу аналоги и позиции из наличия, посчитаю вес партии для ТК и сумму с НДС 22% (мин. заказ 30 000 ₽).",
+          "Для сброса нажмите /cancel",
+        ].join("\n")
+      );
+      return;
+    }
+
     chatStates.set(chatId, { step: "WAIT_SPEC" });
     await sendText(
       chatId,

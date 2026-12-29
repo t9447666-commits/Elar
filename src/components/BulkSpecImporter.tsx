@@ -214,7 +214,7 @@ export default function BulkSpecImporter({
           <div className="text-[11px] font-mono text-[#475569]">
             До 150 позиций за раз · Либо скиньте файл в{" "}
             <a
-              href={getMessengerLinks("Здравствуйте! Отправляю спецификацию на расчет.").telegram}
+              href={getMessengerLinks("Здравствуйте! Отправляю спецификацию на расчет.", "spec").telegram}
               target="_blank"
               rel="noopener noreferrer"
               className="text-[#1d4ed8] hover:underline"
