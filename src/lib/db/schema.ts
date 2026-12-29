@@ -142,6 +142,7 @@ CREATE TABLE IF NOT EXISTS orders (
   order_number TEXT NOT NULL UNIQUE,
   channel TEXT NOT NULL CHECK (channel IN ('SITE', 'TELEGRAM', 'WHATSAPP', 'MAX')),
   customer_inn TEXT NOT NULL,
+  customer_kpp TEXT,
   customer_name TEXT NOT NULL,
   contact_name TEXT,
   contact_phone TEXT NOT NULL,
@@ -384,6 +385,14 @@ export function initializeSchema(db: Database.Database): {
       `);
     });
     txComp();
+  }
+
+  // Безопасные миграции существующих таблиц
+  const orderCols = db
+    .prepare("PRAGMA table_info(orders)")
+    .all() as Array<{ name: string }>;
+  if (!orderCols.some((c) => c.name === "customer_kpp")) {
+    db.exec("ALTER TABLE orders ADD COLUMN customer_kpp TEXT");
   }
 
   const tablesRow = db

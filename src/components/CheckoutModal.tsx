@@ -112,6 +112,7 @@ export default function CheckoutModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           inn,
+          kpp,
           companyName,
           contactName,
           phone,

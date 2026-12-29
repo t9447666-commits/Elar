@@ -11,6 +11,7 @@ import { checkRateLimit, getClientIp, isIpBanned } from "@/lib/security/shield";
 
 interface OrderPayload {
   inn?: string;
+  kpp?: string;
   companyName?: string;
   contactName?: string;
   phone?: string;
@@ -180,13 +181,14 @@ export async function POST(request: NextRequest) {
     const rand = Math.floor(1000 + Math.random() * 9000);
     const orderNumber = `EL-${ymd}-${rand}`;
 
+    const cleanKpp = (body.kpp || "").replace(/\D/g, "").slice(0, 9) || null;
     const insertOrder = db.prepare(`
       INSERT INTO orders (
-        order_number, channel, customer_inn, customer_name,
+        order_number, channel, customer_inn, customer_kpp, customer_name,
         contact_name, contact_phone, contact_email, delivery_comment,
         total_rub, total_weight_kg, status
       ) VALUES (
-        @orderNumber, 'SITE', @inn, @companyName,
+        @orderNumber, 'SITE', @inn, @kpp, @companyName,
         @contactName, @phone, @email, @deliveryComment,
         @totalRub, @totalWeightKg, 'NEW'
       )
@@ -207,6 +209,7 @@ export async function POST(request: NextRequest) {
       const orderRow = insertOrder.get({
         orderNumber,
         inn: innCheck.inn,
+        kpp: cleanKpp,
         companyName,
         contactName: (body.contactName || "").trim() || null,
         phone,
@@ -234,63 +237,74 @@ export async function POST(request: NextRequest) {
 
     const orderId = tx();
 
-    // Бесплатный скоринг контрагента по ИНН для закрытой админки (в публичный ответ не отдается)
-    const scoring = await runAndCacheInnScoring(innCheck.inn, companyName).catch(
-      () => null
-    );
-
     const quoteToken = createOrderQuoteToken(orderNumber);
     const siteUrl = (
       process.env.NEXT_PUBLIC_SITE_URL || "https://elar.group"
     ).replace(/\/$/, "");
 
-    const orderNotifyPayload = {
-      orderId,
-      orderNumber,
-      channel: "SITE" as const,
-      inn: innCheck.inn,
-      entityType: innCheck.entityType,
-      companyName,
-      contactName: (body.contactName || "").trim() || null,
-      contactPhone: phone,
-      contactEmail: (body.email || "").trim() || null,
-      deliveryComment: (body.deliveryComment || "").trim() || null,
-      totalRub,
-      totalWeightKg,
-      quoteUrl: `${siteUrl}/orders/${orderNumber}/quote?token=${quoteToken}`,
-      scoring,
-      items: verifiedLines.map((it) => ({
-        sku: it.sku,
-        name: it.name,
-        qty: it.packs,
-        lineTotalRub: it.lineTotalRub,
-        sourceDecision: it.sourceDecision,
-      })),
-    };
+    const contactNameClean = (body.contactName || "").trim() || null;
+    const contactEmailClean = (body.email || "").trim() || null;
+    const deliveryCommentClean = (body.deliveryComment || "").trim() || null;
 
-    const [tgSent, emailResult] = await Promise.all([
-      notifyOrderToTelegramGroup(orderNotifyPayload).catch((err) => {
-        console.error(
-          `[ORDER_NOTIFY] Исключение TG по заказу ${orderNumber}:`,
-          err instanceof Error ? err.message : String(err)
+    // Отправляем скоринг, Telegram и SMTP в фоне после фиксации заказа в SQLite,
+    // чтобы клиент получил подтверждение и ссылку на КП за < 200 мс.
+    void (async () => {
+      try {
+        const scoring = await runAndCacheInnScoring(innCheck.inn, companyName).catch(
+          () => null
         );
-        return false;
-      }),
-      sendOrderEmails(orderNotifyPayload).catch((err) => {
-        console.error(
-          `[ORDER_NOTIFY] Исключение SMTP по заказу ${orderNumber}:`,
-          err instanceof Error ? err.message : String(err)
-        );
-        return { managerSent: false, clientSent: false };
-      }),
-    ]);
+        const orderNotifyPayload = {
+          orderId,
+          orderNumber,
+          channel: "SITE" as const,
+          inn: innCheck.inn,
+          kpp: cleanKpp,
+          entityType: innCheck.entityType,
+          companyName,
+          contactName: contactNameClean,
+          contactPhone: phone,
+          contactEmail: contactEmailClean,
+          deliveryComment: deliveryCommentClean,
+          totalRub,
+          totalWeightKg,
+          quoteUrl: `${siteUrl}/orders/${orderNumber}/quote?token=${quoteToken}`,
+          scoring,
+          items: verifiedLines.map((it) => ({
+            sku: it.sku,
+            name: it.name,
+            qty: it.packs,
+            lineTotalRub: it.lineTotalRub,
+            sourceDecision: it.sourceDecision,
+          })),
+        };
 
-    if (!tgSent) {
-      console.error(`[ORDER_NOTIFY] Заказ ${orderNumber} НЕ доставлен в Telegram!`);
-    }
-    if (!emailResult.managerSent) {
-      console.warn(`[ORDER_NOTIFY] Заказ ${orderNumber} НЕ доставлен менеджеру на email.`);
-    }
+        const [tgSent, emailResult] = await Promise.all([
+          notifyOrderToTelegramGroup(orderNotifyPayload).catch((err) => {
+            console.error(
+              `[ORDER_NOTIFY] Исключение TG по заказу ${orderNumber}:`,
+              err instanceof Error ? err.message : String(err)
+            );
+            return false;
+          }),
+          sendOrderEmails(orderNotifyPayload).catch((err) => {
+            console.error(
+              `[ORDER_NOTIFY] Исключение SMTP по заказу ${orderNumber}:`,
+              err instanceof Error ? err.message : String(err)
+            );
+            return { managerSent: false, clientSent: false };
+          }),
+        ]);
+
+        if (!tgSent) {
+          console.error(`[ORDER_NOTIFY] Заказ ${orderNumber} НЕ доставлен в Telegram!`);
+        }
+        if (!emailResult.managerSent) {
+          console.warn(`[ORDER_NOTIFY] Заказ ${orderNumber} НЕ доставлен менеджеру на email.`);
+        }
+      } catch (bgErr) {
+        console.error(`[ORDER_NOTIFY] Ошибка фоновой обработки ${orderNumber}:`, bgErr);
+      }
+    })();
 
     return NextResponse.json({
       ok: true,

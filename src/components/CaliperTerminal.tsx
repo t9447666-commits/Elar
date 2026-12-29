@@ -547,6 +547,10 @@ export default function CaliperTerminal({
     e.preventDefault();
     if (tgLoading) return;
     setTgLoading(true);
+    // Открываем вкладку синхронно в момент клика, чтобы Safari на iOS не заблокировал popup после await
+    const popup = window.open("about:blank", "_blank");
+    if (popup) popup.opener = null;
+    let targetUrl = messengerLinks.telegram;
     try {
       const res = await fetch("/api/pallet-share", {
         method: "POST",
@@ -567,20 +571,19 @@ export default function CaliperTerminal({
       if (res.ok) {
         const data = (await res.json()) as { token?: string };
         if (data.token) {
-          window.open(
-            `${COMPANY_REQUISITES.telegramBotUrl}?start=${encodeURIComponent(data.token)}`,
-            "_blank",
-            "noopener,noreferrer"
-          );
-          return;
+          targetUrl = `${COMPANY_REQUISITES.telegramBotUrl}?start=${encodeURIComponent(data.token)}`;
         }
       }
     } catch {
-      // fallback ниже
+      // fallback на messengerLinks.telegram
     } finally {
       setTgLoading(false);
     }
-    window.open(messengerLinks.telegram, "_blank", "noopener,noreferrer");
+    if (popup && !popup.closed) {
+      popup.location.href = targetUrl;
+    } else {
+      window.location.href = targetUrl;
+    }
   }
 
   return (
@@ -1913,9 +1916,10 @@ export default function CaliperTerminal({
                 href={messengerLinks.telegram}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={handleTelegramPalletClick}
                 className="py-2 rounded bg-sky-600/20 text-sky-300 border border-sky-500/30 text-center"
               >
-                Telegram
+                {tgLoading ? "..." : "Telegram"}
               </a>
               <a
                 href={messengerLinks.whatsapp}

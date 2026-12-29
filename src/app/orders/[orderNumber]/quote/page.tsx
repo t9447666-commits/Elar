@@ -29,7 +29,7 @@ async function QuoteDocument({ params, searchParams }: OrderQuoteProps) {
   const db = getDb();
   const order = db
     .prepare(
-      `SELECT id, order_number, customer_inn, customer_name, contact_name,
+      `SELECT id, order_number, customer_inn, customer_kpp, customer_name, contact_name,
               contact_phone, contact_email, delivery_comment, total_rub,
               total_weight_kg, created_at
        FROM orders
@@ -41,6 +41,7 @@ async function QuoteDocument({ params, searchParams }: OrderQuoteProps) {
         id: number;
         order_number: string;
         customer_inn: string;
+        customer_kpp: string | null;
         customer_name: string;
         contact_name: string | null;
         contact_phone: string;
@@ -128,7 +129,10 @@ async function QuoteDocument({ params, searchParams }: OrderQuoteProps) {
               Покупатель (ЮЛ / ИП)
             </div>
             <div className="font-bold text-sm mt-0.5">{order.customer_name}</div>
-            <div className="font-mono mt-1">ИНН: {order.customer_inn}</div>
+            <div className="font-mono mt-1">
+              ИНН: {order.customer_inn}
+              {order.customer_kpp ? ` · КПП: ${order.customer_kpp}` : ""}
+            </div>
           </div>
           <div>
             <div className="font-mono text-[#475569] uppercase text-[10px]">

@@ -411,10 +411,32 @@ async function handleUpdate(upd: TgUpdate) {
     let specInput = text;
     if (msg.document) {
       const fname = (msg.document.file_name || "").toLowerCase();
+      const isOfficeOrPdf =
+        fname.endsWith(".xlsx") || fname.endsWith(".xls") || fname.endsWith(".pdf");
+      if (isOfficeOrPdf) {
+        if (ADMIN_CHAT_ID) {
+          const senderLabel = msg.from?.username
+            ? `@${msg.from.username}`
+            : [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(" ") ||
+              `ID ${chatId}`;
+          await tgCall("sendDocument", {
+            chat_id: ADMIN_CHAT_ID,
+            document: msg.document.file_id,
+            caption: `📎 Заявка файлом (${msg.document.file_name || "спецификация"}) от ${senderLabel} (chat_id: ${chatId})`,
+          }).catch((err) => {
+            console.error("[TG_BOT] Не удалось переслать файл менеджеру:", err);
+          });
+        }
+        await sendText(
+          chatId,
+          `Файл «${msg.document.file_name || "спецификация"}» принят и передан менеджеру отдела продаж ELAR.GROUP. В ближайшее время подготовим расчёт и счёт с НДС 22%.\n\nЧтобы получить мгновенный подбор прямо здесь, можете также вставить позиции текстом или прислать .csv / .tsv / .txt.`
+        );
+        return;
+      }
       if (!fname.endsWith(".txt") && !fname.endsWith(".csv") && !fname.endsWith(".tsv")) {
         await sendText(
           chatId,
-          "Пожалуйста, отправьте список текстом или файл .csv / .tsv / .txt (до 150 позиций)."
+          "Пожалуйста, отправьте список текстом или файл .xlsx / .xls / .pdf / .csv / .tsv / .txt."
         );
         return;
       }
@@ -606,7 +628,7 @@ async function registerBotUi(): Promise<void> {
     });
     await tgCall("setMyDescription", {
       description:
-        "Официальный бот оптовых заказов ELAR.GROUP (ООО «Система ресурсов»).\n\n• Только ЮЛ и ИП, НДС 22%, от 30 000 ₽\n• Подбор по тексту или файлу .csv / .tsv / .txt\n• Расчёт веса для ТК и счёт по ИНН\n\nТел.: +7 (812) 467-86-20 | sale@elar.group",
+        "Официальный бот оптовых заказов ELAR.GROUP (ООО «Система ресурсов»).\n\n• Только ЮЛ и ИП, НДС 22%, от 30 000 ₽\n• Подбор по тексту или файлу .xlsx / .xls / .pdf / .csv / .tsv / .txt\n• Расчёт веса для ТК и счёт по ИНН\n\nТел.: +7 (812) 467-86-20 | sale@elar.group", // tq:off
     });
     console.log("✅ Меню команд и описание Telegram-бота обновлены.");
   } catch (err) {

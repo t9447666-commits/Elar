@@ -212,8 +212,21 @@ export async function runAndCacheInnScoring(
         }
       }
     } catch {
-      trafficLight = "YELLOW";
-      riskFactors.push("Временная недоступность шлюза ЕГРЮЛ при проверке ИНН");
+      // Не кэшируем временные сбои шлюза DaData/ЕГРЮЛ на 7 дней —
+      // при следующей заявке проверка выполнится заново.
+      return {
+        inn: check.inn,
+        ogrn: null,
+        kpp: null,
+        companyName,
+        entityType: check.entityType,
+        status: "UNKNOWN",
+        regDate: null,
+        authorizedCapitalRub: null,
+        trafficLight: "YELLOW",
+        riskFactors: ["Временная недоступность шлюза ЕГРЮЛ при проверке ИНН"],
+        checkedAt: new Date().toISOString(),
+      };
     }
   }
 
