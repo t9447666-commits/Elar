@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import ProductPurchaseBox from "@/components/ProductPurchaseBox";
 import { COMPANY_REQUISITES } from "@/lib/company/requisites";
 import {
   findProductAnalogs,
@@ -204,44 +205,7 @@ async function ProductCardContent({ params }: ProductPageProps) {
               {product.name}
             </h1>
 
-            <div className="rounded-lg bg-[#f8fafc] border border-[#e2e8f0] p-4 flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <div className="text-[11px] font-mono text-[#475569]">
-                  ЦЕНА ЗА 1 ШТУКУ (С НДС 22%)
-                </div>
-                <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-[#0f172a]">
-                  {formatRub(product.pricePerPieceRub)} ₽{" "}
-                  <span className="text-sm font-normal text-[#475569]">
-                    / шт.
-                  </span>
-                </div>
-                <div className="text-xs font-mono text-[#475569] mt-1 tabular-nums">
-                  Заводская тара: {product.packPieces} шт. ({formatRub(product.pricePerPackRub)} ₽)
-                  {product.pricePerKgRub > 0
-                    ? ` · ${product.pricePerKgRub.toFixed(0)} ₽/кг`
-                    : ""}
-                </div>
-                <div className="flex flex-wrap gap-2 mt-2">
-                  {product.lomonosovQty > 0 && (
-                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono text-xs">
-                      Склад Ломоносов: {product.lomonosovQty.toLocaleString("ru-RU")} шт.
-                    </span>
-                  )}
-                  {product.remoteInStock && (
-                    <span className="px-2 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 font-mono text-xs">
-                      Удаленный склад: в наличии (1–3 дн.)
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <Link
-                href="/"
-                className="px-4 py-2.5 rounded-lg bg-[#d97706] hover:bg-[#b45309] text-white text-sm font-semibold transition-colors"
-              >
-                Открыть в терминале подбора →
-              </Link>
-            </div>
+            <ProductPurchaseBox product={product} />
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
               <div className="p-2.5 rounded bg-slate-50 border border-slate-200">

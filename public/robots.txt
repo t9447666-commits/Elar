@@ -1,11 +1,13 @@
 User-agent: *
 Allow: /
+Allow: /api/feeds/
 Disallow: /admin
 Disallow: /api/
 Disallow: /orders/
 
 User-agent: Yandex
 Allow: /
+Allow: /api/feeds/
 Disallow: /admin
 Disallow: /api/
 Disallow: /orders/

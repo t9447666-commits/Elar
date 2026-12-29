@@ -9,6 +9,11 @@ import {
   buildPalletMessageText,
   getMessengerLinks,
 } from "@/lib/integrations/messengers";
+import {
+  pushEcomAdd,
+  pushEcomRemove,
+  reachYmGoal,
+} from "@/lib/analytics/ym";
 import { COMPANY_REQUISITES } from "@/lib/company/requisites";
 import {
   STRENGTH_CLASS_OPTIONS,
@@ -108,6 +113,35 @@ export default function CaliperTerminal({
   const [loadingAnalogs, setLoadingAnalogs] = useState(false);
 
   const [cart, setCart] = useState<Record<string, CartItem>>({});
+  const [cartHydrated, setCartHydrated] = useState(false);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem("elar_pallet_v1");
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, CartItem>;
+        if (parsed && typeof parsed === "object") {
+          setCart(parsed);
+        }
+      }
+      const sp = new URLSearchParams(window.location.search);
+      const qParam = sp.get("q")?.trim();
+      if (qParam) setQuery(qParam);
+    } catch {
+      // ignore storage/url errors
+    } finally {
+      setCartHydrated(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!cartHydrated) return;
+    try {
+      window.localStorage.setItem("elar_pallet_v1", JSON.stringify(cart));
+    } catch {
+      // ignore storage errors
+    }
+  }, [cart, cartHydrated]);
   const [checkoutNotice, setCheckoutNotice] = useState(false);
   const [viewMode, setViewMode] = useState<"list" | "matrix" | "spec">("list");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -312,6 +346,34 @@ export default function CaliperTerminal({
   }
 
   function addPack(product: PublicProductDTO, delta = 1) {
+    if (delta > 0) {
+      reachYmGoal("add_to_pallet", {
+        sku: product.sku,
+        packs: delta,
+        sumRub: Math.round(product.pricePerPackRub * delta),
+        source: "terminal",
+      });
+      pushEcomAdd(
+        {
+          id: product.sku,
+          name: product.name,
+          price: product.pricePerPackRub,
+          category: product.categoryName || "Крепеж и метизы",
+          variant: product.standardCode || undefined,
+        },
+        delta
+      );
+    } else if (delta < 0) {
+      pushEcomRemove(
+        {
+          id: product.sku,
+          name: product.name,
+          price: product.pricePerPackRub,
+          category: product.categoryName || "Крепеж и метизы",
+        },
+        Math.abs(delta)
+      );
+    }
     setCart((prev) => {
       const existing = prev[product.sku];
       const nextPacks = (existing?.packs ?? 0) + delta;
@@ -329,6 +391,35 @@ export default function CaliperTerminal({
 
   function setPackCount(product: PublicProductDTO, rawCount: number) {
     const safeCount = Number.isFinite(rawCount) ? Math.max(0, Math.floor(rawCount)) : 0;
+    const prevCount = cart[product.sku]?.packs ?? 0;
+    if (safeCount > prevCount) {
+      reachYmGoal("add_to_pallet", {
+        sku: product.sku,
+        packs: safeCount - prevCount,
+        sumRub: Math.round(product.pricePerPackRub * (safeCount - prevCount)),
+        source: "terminal_input",
+      });
+      pushEcomAdd(
+        {
+          id: product.sku,
+          name: product.name,
+          price: product.pricePerPackRub,
+          category: product.categoryName || "Крепеж и метизы",
+          variant: product.standardCode || undefined,
+        },
+        safeCount - prevCount
+      );
+    } else if (safeCount < prevCount) {
+      pushEcomRemove(
+        {
+          id: product.sku,
+          name: product.name,
+          price: product.pricePerPackRub,
+          category: product.categoryName || "Крепеж и метизы",
+        },
+        prevCount - safeCount
+      );
+    }
     setCart((prev) => {
       if (safeCount <= 0) {
         const copy = { ...prev };
@@ -1402,7 +1493,13 @@ export default function CaliperTerminal({
             <button
               type="button"
               disabled={!cartSummary.isReady}
-              onClick={() => setCheckoutNotice(true)}
+              onClick={() => {
+                reachYmGoal("checkout_open", {
+                  totalRub: Math.round(cartSummary.totalRub),
+                  source: "terminal",
+                });
+                setCheckoutNotice(true);
+              }}
               className={`w-full py-2.5 rounded-lg font-semibold text-sm transition-colors ${
                 cartSummary.isReady
                   ? "bg-[#16a34a] hover:bg-emerald-700 text-white shadow"

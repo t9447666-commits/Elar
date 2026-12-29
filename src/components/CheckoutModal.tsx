@@ -1,6 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
+import {
+  getStoredUtmSummary,
+  pushEcomPurchase,
+  reachYmGoal,
+} from "@/lib/analytics/ym";
 import type { PublicProductDTO } from "@/lib/db/public-queries";
 
 interface CheckoutModalProps {
@@ -76,6 +81,7 @@ export default function CheckoutModal({
         if (data.name) setCompanyName(data.name);
         if (data.kpp) setKpp(data.kpp);
         if (data.address) setAddress(data.address);
+        reachYmGoal("inn_lookup", { entityType: data.entityType || "UL" });
         setInnHint(
           data.fromDadata && !data.manualFallback
             ? `Найдено: ${data.name || clean}`
@@ -94,6 +100,12 @@ export default function CheckoutModal({
     setError(null);
     setSubmitting(true);
     try {
+      const utmSummary = getStoredUtmSummary();
+      const baseComment = address
+        ? `${address}${deliveryComment ? ` | ${deliveryComment}` : ""}`
+        : deliveryComment;
+      const finalComment = [baseComment, utmSummary].filter(Boolean).join(" | ");
+
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -103,9 +115,7 @@ export default function CheckoutModal({
           contactName,
           phone,
           email,
-          deliveryComment: address
-            ? `${address}${deliveryComment ? ` | ${deliveryComment}` : ""}`
-            : deliveryComment,
+          deliveryComment: finalComment,
           consent152fz,
           website,
           formOpenedAt: openedAt,
@@ -126,10 +136,31 @@ export default function CheckoutModal({
         return;
       }
 
+      const finalOrderNumber = data.orderNumber || "EL-ORDER";
+      const finalTotalRub = data.totalRub ?? totalRub;
+
+      reachYmGoal("order_submit", {
+        order_price: Math.round(finalTotalRub),
+        currency: "RUB",
+        itemsCount: items.length,
+      });
+      pushEcomPurchase(
+        finalOrderNumber,
+        finalTotalRub,
+        items.map((i) => ({
+          id: i.product.sku,
+          name: i.product.name,
+          price: i.product.pricePerPackRub,
+          category: i.product.categoryName || "Крепеж и метизы",
+          variant: i.product.standardCode || undefined,
+          quantity: i.packs,
+        }))
+      );
+
       setCreatedOrder({
-        orderNumber: data.orderNumber || "EL-ORDER",
+        orderNumber: finalOrderNumber,
         quoteUrl: data.quoteUrl,
-        totalRub: data.totalRub ?? totalRub,
+        totalRub: finalTotalRub,
         totalWeightKg: data.totalWeightKg ?? totalWeightKg,
       });
       onSuccessClearCart();

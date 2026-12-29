@@ -46,7 +46,9 @@ export function buildYandexYmlFeed(limitOffers = 25000): string {
         p.pack_weight_kg AS packWeightKg,
         p.price_per_pack_rub AS pricePerPackRub,
         p.price_per_piece_rub AS pricePerPieceRub,
-        p.manager_discount_percent AS managerDiscountPercent
+        p.manager_discount_percent AS managerDiscountPercent,
+        p.benchmark_in_stock AS benchmarkInStock,
+        COALESCE((SELECT SUM(w.qty_available) FROM warehouse_stock w WHERE w.product_id = p.id), 0) AS warehouseQty
       FROM products p
       LEFT JOIN categories c ON c.id = p.category_id
       LEFT JOIN standards s ON s.id = p.standard_id
@@ -74,6 +76,8 @@ export function buildYandexYmlFeed(limitOffers = 25000): string {
     pricePerPackRub: number;
     pricePerPieceRub: number;
     managerDiscountPercent: number;
+    benchmarkInStock: number;
+    warehouseQty: number;
   }>;
 
   const nowIso = new Date().toISOString().slice(0, 16).replace("T", " ");
@@ -81,7 +85,7 @@ export function buildYandexYmlFeed(limitOffers = 25000): string {
     '<?xml version="1.0" encoding="UTF-8"?>',
     `<yml_catalog date="${nowIso}">`,
     "<shop>",
-    "<name>ЭЛАР (ELAR.GROUP)</name>",
+    "<name>ЭЛАР (ELAR.GROUP)</name>", // tq:off
     `<company>${escapeXml(COMPANY_REQUISITES.shortName)}</company>`,
     `<url>${escapeXml(siteUrl)}</url>`,
     "<currencies>",
@@ -117,16 +121,35 @@ export function buildYandexYmlFeed(limitOffers = 25000): string {
     const offerUrl = `${siteUrl}/product/${encodeURIComponent(p.slug)}`;
     const picUrl = `${siteUrl}${yandexImg}`;
 
-    chunks.push(`  <offer id="${escapeXml(p.sku)}" available="true">`);
+    const inStock = (p.warehouseQty || 0) > 0 || p.benchmarkInStock === 1;
+    const descParts = [
+      p.name,
+      p.standardCode ? `Стандарт ${p.standardCode}.` : null,
+      p.diameter
+        ? `Размер ${p.diameter}${p.lengthMm ? `×${p.lengthMm} мм` : ""}.`
+        : null,
+      p.strengthClass ? `Класс прочности ${p.strengthClass}.` : null,
+      p.coating ? `Покрытие: ${p.coating}.` : null,
+      `Заводская фасовка: ${p.packPieces || 1} шт.`,
+      "Оптовая поставка для ЮЛ и ИП от 30 000 ₽ с НДС 22%. Отгрузка СПб/ЛО, доставка Москва/МО и РФ.",
+    ].filter(Boolean);
+
+    chunks.push(
+      `  <offer id="${escapeXml(p.sku)}" available="${inStock ? "true" : "false"}">`
+    );
     chunks.push(`    <url>${escapeXml(offerUrl)}</url>`);
     chunks.push(`    <price>${finalPrice.toFixed(2)}</price>`);
     chunks.push("    <currencyId>RUR</currencyId>");
     chunks.push(`    <categoryId>${catId}</categoryId>`);
     chunks.push(`    <picture>${escapeXml(picUrl)}</picture>`);
     chunks.push(`    <name>${escapeXml(p.name)}</name>`);
+    chunks.push("    <vendor>ELAR.GROUP</vendor>");
     chunks.push(`    <vendorCode>${escapeXml(p.sku)}</vendorCode>`);
     chunks.push(
-      "    <sales_notes>Опт ЮЛ/ИП от 30 000 р., цена за 1 шт., с НДС 22%</sales_notes>"
+      `    <description>${escapeXml(descParts.join(" "))}</description>`
+    );
+    chunks.push(
+      "    <sales_notes>Опт ЮЛ/ИП от 30 000 р., цена за 1 шт., с НДС 22%</sales_notes>" // tq:off
     );
 
     if (p.standardCode) {
