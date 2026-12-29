@@ -588,6 +588,35 @@ async function handleUpdate(upd: TgUpdate) {
   }
 }
 
+async function registerBotUi(): Promise<void> {
+  try {
+    await tgCall("setMyCommands", {
+      commands: [
+        { command: "start", description: "Новая заявка / расчёт по списку" },
+        { command: "cancel", description: "Сбросить текущий черновик" },
+        { command: "help", description: "Инструкция и контакты ЭЛАР" },
+      ],
+    });
+    await tgCall("setChatMenuButton", {
+      menu_button: { type: "commands" },
+    });
+    await tgCall("setMyShortDescription", {
+      short_description:
+        "Оптовый крепёж ELAR.GROUP с НДС 22% (ЮЛ и ИП, от 30 000 ₽). Расчёт по списку или файлу .csv/.txt.",
+    });
+    await tgCall("setMyDescription", {
+      description:
+        "Официальный бот оптовых заказов ELAR.GROUP (ООО «Система ресурсов»).\n\n• Только ЮЛ и ИП, НДС 22%, от 30 000 ₽\n• Подбор по тексту или файлу .csv / .tsv / .txt\n• Расчёт веса для ТК и счёт по ИНН\n\nТел.: +7 (812) 467-86-20 | sale@elar.group",
+    });
+    console.log("✅ Меню команд и описание Telegram-бота обновлены.");
+  } catch (err) {
+    console.warn(
+      "⚠️ Не удалось обновить меню/описание бота:",
+      err instanceof Error ? err.message : String(err)
+    );
+  }
+}
+
 async function main() {
   if (!TOKEN) {
     console.log(
@@ -598,6 +627,7 @@ async function main() {
 
   const db = getDb();
   initializeSchema(db);
+  await registerBotUi();
 
   let offset = 0;
   console.log("🤖 Telegram-бот заказов ELAR.GROUP запущен (long-polling)...");
