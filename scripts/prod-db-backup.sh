@@ -72,12 +72,12 @@ async function run() {
   const { href } = await upUrlRes.json();
   if (!href) throw new Error("API Яндекс.Диска не вернул href для загрузки");
 
-  // 3. Загрузить архив
+  // 3. Загрузить архив (10 минут с запасом на канал VPS -> Яндекс.Диск)
   const buf = fs.readFileSync(filePath);
   const putRes = await fetch(href, {
     method: "PUT",
     body: buf,
-    signal: AbortSignal.timeout(180000),
+    signal: AbortSignal.timeout(600000),
   });
   if (!putRes.ok) {
     throw new Error(`Ошибка загрузки файла на Яндекс.Диск: HTTP ${putRes.status}`);
