@@ -14,6 +14,7 @@ import {
   pushEcomRemove,
   reachYmGoal,
 } from "@/lib/analytics/ym";
+import { fetchWithShield } from "@/lib/security/fetch-with-shield";
 import { COMPANY_REQUISITES } from "@/lib/company/requisites";
 import {
   STRENGTH_CLASS_OPTIONS,
@@ -272,7 +273,7 @@ export default function CaliperTerminal({
 
         if (highStrengthOnly) sp.set("hs", "1");
 
-        const res = await fetch(`/api/catalog/search?${sp.toString()}`, {
+        const res = await fetchWithShield(`/api/catalog/search?${sp.toString()}`, {
           signal: controller.signal,
         });
         if (!res.ok) return;
@@ -334,7 +335,7 @@ export default function CaliperTerminal({
     setExpandedAnalogSku(product.sku);
     setLoadingAnalogs(true);
     try {
-      const res = await fetch(
+      const res = await fetchWithShield(
         `/api/catalog/search?analogsFor=${encodeURIComponent(product.sku)}`
       );
       if (res.ok) {
@@ -348,7 +349,39 @@ export default function CaliperTerminal({
     }
   }
 
-  function addPack(product: PublicProductDTO, delta = 1) {
+  function resolveSelectedProduct(product: PublicProductDTO): PublicProductDTO {
+    const selectedPieces = selectedPackMap[product.sku];
+    if (!selectedPieces || !product.packVariants || product.packVariants.length <= 1) {
+      return product;
+    }
+    const v = product.packVariants.find((pv) => pv.packPieces === selectedPieces);
+    if (!v || v.packPieces === product.packPieces) {
+      return product;
+    }
+    const nextPricePerPack =
+      v.pricePerPackRub > 0
+        ? v.pricePerPackRub
+        : Number((product.pricePerPieceRub * v.packPieces).toFixed(2));
+    const nextPricePerPiece =
+      v.pricePerPieceRub > 0
+        ? v.pricePerPieceRub
+        : v.packPieces > 0
+          ? Number((nextPricePerPack / v.packPieces).toFixed(4))
+          : product.pricePerPieceRub;
+    const nextPricePerKg =
+      v.packWeightKg > 0 ? Number((nextPricePerPack / v.packWeightKg).toFixed(2)) : product.pricePerKgRub;
+    return {
+      ...product,
+      packPieces: v.packPieces,
+      packWeightKg: v.packWeightKg > 0 ? v.packWeightKg : product.packWeightKg,
+      pricePerPackRub: nextPricePerPack,
+      pricePerPieceRub: nextPricePerPiece,
+      pricePerKgRub: nextPricePerKg,
+    };
+  }
+
+  function addPack(rawProduct: PublicProductDTO, delta = 1) {
+    const product = resolveSelectedProduct(rawProduct);
     if (delta > 0) {
       reachYmGoal("add_to_pallet", {
         sku: product.sku,
@@ -1252,18 +1285,25 @@ export default function CaliperTerminal({
                       {/* Цена за 1 шт. (Гибрид 1Б) и кнопка в паллету */}
                       <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 border-t sm:border-t-0 pt-2.5 sm:pt-0 border-slate-100">
                         <div className="text-left sm:text-right">
-                          <div className="font-mono font-bold text-base sm:text-lg text-[#0f172a] tabular-nums">
-                            {formatRub(item.pricePerPieceRub)} ₽{" "}
-                            <span className="text-xs font-normal text-[#475569]">
-                              / шт.
-                            </span>
-                          </div>
-                          <div className="text-[11px] font-mono text-[#475569] tabular-nums">
-                            Тара {item.packPieces} шт: {formatRub(item.pricePerPackRub)} ₽
-                            {item.pricePerKgRub > 0
-                              ? ` · ${item.pricePerKgRub.toFixed(0)} ₽/кг`
-                              : ""}
-                          </div>
+                          {(() => {
+                            const activeItem = resolveSelectedProduct(item);
+                            return (
+                              <>
+                                <div className="font-mono font-bold text-base sm:text-lg text-[#0f172a] tabular-nums">
+                                  {formatRub(activeItem.pricePerPieceRub)} ₽{" "}
+                                  <span className="text-xs font-normal text-[#475569]">
+                                    / шт.
+                                  </span>
+                                </div>
+                                <div className="text-[11px] font-mono text-[#475569] tabular-nums">
+                                  Тара {activeItem.packPieces} шт: {formatRub(activeItem.pricePerPackRub)} ₽
+                                  {activeItem.pricePerKgRub > 0
+                                    ? ` · ${activeItem.pricePerKgRub.toFixed(0)} ₽/кг`
+                                    : ""}
+                                </div>
+                              </>
+                            );
+                          })()}
                         </div>
 
                         {inCart ? (

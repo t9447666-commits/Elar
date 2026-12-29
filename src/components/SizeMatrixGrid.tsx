@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { fetchWithShield } from "@/lib/security/fetch-with-shield";
 import type {
   PublicProductDTO,
   SizeMatrixDTO,
@@ -42,7 +43,7 @@ export default function SizeMatrixGrid({
         if (standardCode !== "all") sp.set("standard", standardCode);
         if (highStrengthOnly) sp.set("hs", "1");
 
-        const res = await fetch(`/api/catalog/matrix?${sp.toString()}`, {
+        const res = await fetchWithShield(`/api/catalog/matrix?${sp.toString()}`, {
           signal: controller.signal,
         });
         if (res.ok) {

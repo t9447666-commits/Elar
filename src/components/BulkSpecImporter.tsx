@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { reachYmGoal } from "@/lib/analytics/ym";
+import { fetchWithShield } from "@/lib/security/fetch-with-shield";
 import { getMessengerLinks } from "@/lib/integrations/messengers";
 import type { PublicProductDTO } from "@/lib/db/public-queries";
 import type {
@@ -48,7 +49,7 @@ export default function BulkSpecImporter({
     setError(null);
     setImportedBanner(false);
     try {
-      const res = await fetch("/api/catalog/match-spec", {
+      const res = await fetchWithShield("/api/catalog/match-spec", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text }),

@@ -6,6 +6,7 @@ import {
   pushEcomPurchase,
   reachYmGoal,
 } from "@/lib/analytics/ym";
+import { fetchWithShield } from "@/lib/security/fetch-with-shield";
 import type { PublicProductDTO } from "@/lib/db/public-queries";
 
 interface CheckoutModalProps {
@@ -62,7 +63,7 @@ export default function CheckoutModal({
     if (clean.length === 10 || clean.length === 12) {
       setLoadingInn(true);
       try {
-        const res = await fetch(
+        const res = await fetchWithShield(
           `/api/company/by-inn?inn=${encodeURIComponent(clean)}`
         );
         const data = (await res.json()) as {

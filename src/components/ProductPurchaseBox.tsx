@@ -55,7 +55,7 @@ export default function ProductPurchaseBox({
     1,
     Math.ceil(MIN_ORDER_RUB / Math.max(1, product.pricePerPackRub))
   );
-  const [packs, setPacks] = useState<number>(minPacksForOrder);
+  const [packs, setPacks] = useState<number>(1);
   const [cart, setCart] = useState<Record<string, StoredCartItem>>({});
   const [addedToast, setAddedToast] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -99,6 +99,25 @@ export default function ProductPurchaseBox({
     const safePacks = Math.max(1, Math.floor(packs || 1));
     const current = readStoredCart();
     const existing = current[product.sku];
+
+    // Если пользователь уже нажал «+ В паллету» и теперь жмёт «Запросить счет по ИНН»,
+    // не удваиваем количество товара — сразу открываем оформление с текущей паллетой.
+    if (openCheckoutAfter && existing && existing.packs > 0) {
+      const currentTotal = Object.values(current).reduce(
+        (acc, it) => acc + it.product.pricePerPackRub * it.packs,
+        0
+      );
+      if (currentTotal >= MIN_ORDER_RUB) {
+        reachYmGoal("checkout_open", {
+          totalRub: Math.round(currentTotal),
+          source: "product_page",
+        });
+        setCart(current);
+        setCheckoutOpen(true);
+        return;
+      }
+    }
+
     const nextCart: Record<string, StoredCartItem> = {
       ...current,
       [product.sku]: {
@@ -179,9 +198,9 @@ export default function ProductPurchaseBox({
 
           <div className="flex flex-col items-end gap-1.5">
             <label className="text-[11px] font-mono text-[#475569]">
-              Количество упаковок (мин. партия 30 000 ₽ ≈ {minPacksForOrder} уп.)
+              Количество упаковок (мин. партия 30 000 ₽)
             </label>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setPacks((p) => Math.max(1, p - 1))}
@@ -209,6 +228,15 @@ export default function ProductPurchaseBox({
               >
                 +
               </button>
+              {minPacksForOrder > 1 && packs !== minPacksForOrder && (
+                <button
+                  type="button"
+                  onClick={() => setPacks(minPacksForOrder)}
+                  className="px-2 h-9 rounded border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-mono text-[11px] font-semibold"
+                >
+                  На 30 000 ₽ ({minPacksForOrder} уп.)
+                </button>
+              )}
             </div>
             <div className="text-xs font-mono text-[#0f172a] tabular-nums">
               Итого: <strong>{formatRub(lineRub)} ₽</strong> ({linePieces.toLocaleString("ru-RU")} шт.
@@ -223,9 +251,11 @@ export default function ProductPurchaseBox({
             onClick={() => handleAddToPallet(true)}
             className="px-4 py-2.5 rounded-lg bg-[#16a34a] hover:bg-emerald-700 text-white text-sm font-semibold transition-colors cursor-pointer"
           >
-            {lineRub + cartSummary.totalRub >= MIN_ORDER_RUB
+            {(cart[product.sku]?.packs ?? 0) > 0 && cartSummary.isReady
               ? "Запросить счет по ИНН →"
-              : "Добавить в паллету →"}
+              : lineRub + cartSummary.totalRub >= MIN_ORDER_RUB
+                ? "Запросить счет по ИНН →"
+                : "Добавить в паллету →"}
           </button>
 
           <button

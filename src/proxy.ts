@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
   SHIELD_COOKIE_NAME,
+  SHIELD_COOKIE_MAX_AGE_SEC,
   createShieldTicket,
   verifyShieldTicket,
 } from "@/lib/security/shield";
@@ -88,7 +89,7 @@ export function proxy(request: NextRequest) {
       sameSite: "lax",
       secure: isHttps,
       path: "/",
-      maxAge: 30 * 60,
+      maxAge: SHIELD_COOKIE_MAX_AGE_SEC,
     });
   }
 

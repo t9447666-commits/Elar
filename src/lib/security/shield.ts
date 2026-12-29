@@ -3,7 +3,8 @@ import dns from "node:dns/promises";
 import type { NextRequest } from "next/server";
 
 export const SHIELD_COOKIE_NAME = "elar_shield";
-const TICKET_TTL_MS = 30 * 60 * 1000; // 30 минут
+export const SHIELD_COOKIE_MAX_AGE_SEC = 12 * 60 * 60; // 12 часов
+const TICKET_TTL_MS = SHIELD_COOKIE_MAX_AGE_SEC * 1000;
 
 const FALLBACK_RUNTIME_SECRET = crypto.randomBytes(32).toString("hex");
 
