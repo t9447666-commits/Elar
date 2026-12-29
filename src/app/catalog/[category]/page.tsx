@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import SiteFooter from "@/components/SiteFooter";
+import { COMPANY_REQUISITES } from "@/lib/company/requisites";
 import Link from "next/link";
 import { permanentRedirect } from "next/navigation";
 import {
@@ -70,7 +72,7 @@ export default async function CatalogCategoryPage({
   };
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-[#0f172a] flex flex-col">
+    <div className="min-h-dvh bg-[#f8fafc] text-[#0f172a] flex flex-col">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
@@ -90,6 +92,7 @@ export default async function CatalogCategoryPage({
             <Link href="/contacts" className="text-slate-300 hover:text-white">
               Контакты
             </Link>
+            <a href={COMPANY_REQUISITES.phoneHref} className="font-mono font-semibold text-amber-400 hover:text-amber-300 whitespace-nowrap">{COMPANY_REQUISITES.phoneDisplay}</a>
           </div>
         </div>
       </header>
@@ -169,6 +172,7 @@ export default async function CatalogCategoryPage({
           </div>
         )}
       </main>
+      <SiteFooter />
     </div>
   );
 }

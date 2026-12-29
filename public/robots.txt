@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /
+Allow: /spravochnik/
+Allow: /images/
 Allow: /api/feeds/
 Disallow: /admin
 Disallow: /api/
@@ -7,6 +9,8 @@ Disallow: /orders/
 
 User-agent: Yandex
 Allow: /
+Allow: /spravochnik/
+Allow: /images/
 Allow: /api/feeds/
 Disallow: /admin
 Disallow: /api/

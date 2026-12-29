@@ -14,12 +14,21 @@
 
 ## Основные разделы
 - Главный терминал подбора: https://elar.group/
+- Справочник инженера (инженерная энциклопедия крепежа): https://elar.group/spravochnik
 - Таблица соответствия стандартов DIN ↔ ГОСТ ↔ ISO: https://elar.group/standards
 - Калькулятор веса крепежа (шт ↔ кг ↔ уп.): https://elar.group/calculator
-- О компании: https://elar.group/about
+- О компании: https://elar.group/about <!-- tq:off -->
 - Контакты и реквизиты: https://elar.group/contacts
 - Поставки в Санкт-Петербурге и ЛО: https://elar.group/regions/spb
 - Поставки в Москве и Московской области: https://elar.group/regions/msk
 - Поставки по промышленным регионам РФ: https://elar.group/regions/rf
 - Карта сайта (индекс): https://elar.group/sitemap.xml
 - Политика обработки ПДн (152-ФЗ РФ): https://elar.group/privacy
+
+## Статьи Справочника инженера (/spravochnik)
+- DIN 933, DIN 931 и ГОСТ 7798-70 — аналоги болтов: https://elar.group/spravochnik/din-933-din-931-gost-7798-analog
+- Классы прочности болтов 5.8, 8.8, 10.9, 12.9: https://elar.group/spravochnik/klassy-prochnosti-boltov-5-8-12-9
+- Перевод крепежа из штук в килограммы: https://elar.group/spravochnik/perevod-krepezha-shtuki-v-kilogrammy
+- Отличия гаек DIN 934, ISO 4032 и ГОСТ 5915-70: https://elar.group/spravochnik/din-934-iso-4032-gost-5915-otlichiya-gaek
+- Нержавеющий крепёж A2 и A4 — как выбрать: https://elar.group/spravochnik/nerzhaveyka-a2-vs-a4-vybor-krepezha
+- Входной контроль метизов на складе (чек-лист): https://elar.group/spravochnik/vhodnoy-kontrol-metizov-chek-list

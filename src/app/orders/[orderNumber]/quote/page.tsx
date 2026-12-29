@@ -152,46 +152,48 @@ async function QuoteDocument({ params, searchParams }: OrderQuoteProps) {
         </div>
 
         {/* Таблица позиций */}
-        <table className="w-full border-collapse text-xs mb-6">
-          <thead>
-            <tr className="bg-[#0f172a] text-white font-mono">
-              <th className="p-2 text-left border border-slate-700">№</th>
-              <th className="p-2 text-left border border-slate-700">Артикул</th>
-              <th className="p-2 text-left border border-slate-700">
-                Наименование крепежа
-              </th>
-              <th className="p-2 text-right border border-slate-700">
-                Кол-во
-              </th>
-              <th className="p-2 text-right border border-slate-700">
-                Цена с НДС
-              </th>
-              <th className="p-2 text-right border border-slate-700">Сумма</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((it, idx) => (
-              <tr key={`${it.sku}-${idx}`} className="border-b border-slate-200">
-                <td className="p-2 border border-slate-200 font-mono">
-                  {idx + 1}
-                </td>
-                <td className="p-2 border border-slate-200 font-mono">
-                  {it.sku}
-                </td>
-                <td className="p-2 border border-slate-200">{it.name}</td>
-                <td className="p-2 border border-slate-200 text-right font-mono whitespace-nowrap">
-                  {it.qty} {it.unit}.
-                </td>
-                <td className="p-2 border border-slate-200 text-right font-mono tabular-nums whitespace-nowrap">
-                  {formatRub(it.unit_price_rub)} ₽
-                </td>
-                <td className="p-2 border border-slate-200 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
-                  {formatRub(it.line_total_rub)} ₽
-                </td>
+        <div className="overflow-x-auto mb-6 print:overflow-visible">
+          <table className="w-full min-w-[600px] border-collapse text-xs">
+            <thead>
+              <tr className="bg-[#0f172a] text-white font-mono">
+                <th className="p-2 text-left border border-slate-700">№</th>
+                <th className="p-2 text-left border border-slate-700">Артикул</th>
+                <th className="p-2 text-left border border-slate-700">
+                  Наименование крепежа
+                </th>
+                <th className="p-2 text-right border border-slate-700">
+                  Кол-во
+                </th>
+                <th className="p-2 text-right border border-slate-700">
+                  Цена с НДС
+                </th>
+                <th className="p-2 text-right border border-slate-700">Сумма</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {items.map((it, idx) => (
+                <tr key={`${it.sku}-${idx}`} className="border-b border-slate-200">
+                  <td className="p-2 border border-slate-200 font-mono">
+                    {idx + 1}
+                  </td>
+                  <td className="p-2 border border-slate-200 font-mono">
+                    {it.sku}
+                  </td>
+                  <td className="p-2 border border-slate-200">{it.name}</td>
+                  <td className="p-2 border border-slate-200 text-right font-mono whitespace-nowrap">
+                    {it.qty} {it.unit}.
+                  </td>
+                  <td className="p-2 border border-slate-200 text-right font-mono tabular-nums whitespace-nowrap">
+                    {formatRub(it.unit_price_rub)} ₽
+                  </td>
+                  <td className="p-2 border border-slate-200 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
+                    {formatRub(it.line_total_rub)} ₽
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
 
         {/* Итого */}
         <div className="flex flex-col items-end space-y-1 text-sm font-mono border-t border-slate-300 pt-4">

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import SiteFooter from "@/components/SiteFooter";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -132,7 +133,7 @@ async function ProductCardContent({ params }: ProductPageProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-[#0f172a] flex flex-col">
+    <div className="min-h-dvh bg-[#f8fafc] text-[#0f172a] flex flex-col">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -280,6 +281,7 @@ async function ProductCardContent({ params }: ProductPageProps) {
           </section>
         )}
       </main>
+      <SiteFooter />
     </div>
   );
 }
@@ -288,7 +290,7 @@ export default function ProductPage(props: ProductPageProps) {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center font-mono text-xs">
+        <div className="min-h-dvh flex items-center justify-center font-mono text-xs">
           Загрузка карточки товара ELAR.GROUP...
         </div>
       }

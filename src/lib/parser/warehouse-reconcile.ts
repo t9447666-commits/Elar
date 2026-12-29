@@ -1,9 +1,6 @@
 import { closeDb, getDb } from "../db";
 import { initializeSchema } from "../db/schema";
-import {
-  generateFixedBenchmarkDiscount,
-  parseFastenerAttributes,
-} from "./fastener-normalizer";
+import { parseFastenerAttributes } from "./fastener-normalizer";
 
 function slugify(input: string): string {
   const map: Record<string, string> = {

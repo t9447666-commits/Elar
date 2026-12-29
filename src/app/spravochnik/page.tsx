@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import SiteFooter from "@/components/SiteFooter";
+import { COMPANY_REQUISITES } from "@/lib/company/requisites";
 import Link from "next/link";
 import {
   getAllArticles,
@@ -31,7 +33,7 @@ export default function SpravochnikPage() {
   const totalArticles = getAllArticles().length;
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-[#0f172a] flex flex-col">
+    <div className="min-h-dvh bg-[#f8fafc] text-[#0f172a] flex flex-col">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(BREADCRUMB_LD) }}
@@ -51,6 +53,7 @@ export default function SpravochnikPage() {
             <Link href="/calculator" className="text-slate-300 hover:text-white">
               Калькулятор шт ↔ кг
             </Link>
+            <a href={COMPANY_REQUISITES.phoneHref} className="font-mono font-semibold text-amber-400 hover:text-amber-300 whitespace-nowrap">{COMPANY_REQUISITES.phoneDisplay}</a>
           </nav>
         </div>
       </header>
@@ -173,6 +176,7 @@ export default function SpravochnikPage() {
           </div>
         </section>
       </main>
+      <SiteFooter />
     </div>
   );
 }

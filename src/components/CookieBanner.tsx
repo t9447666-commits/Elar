@@ -1,30 +1,46 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 const STORAGE_KEY = "elar_cookie_consent_v1";
+const CONSENT_EVENT = "elar-cookie-consent-change";
+
+function subscribe(callback: () => void): () => void {
+  window.addEventListener("storage", callback);
+  window.addEventListener(CONSENT_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(CONSENT_EVENT, callback);
+  };
+}
+
+function getSnapshot(): boolean {
+  try {
+    return window.localStorage.getItem(STORAGE_KEY) !== "accepted";
+  } catch {
+    return false;
+  }
+}
+
+function getServerSnapshot(): boolean {
+  return false;
+}
 
 export default function CookieBanner() {
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    try {
-      if (localStorage.getItem(STORAGE_KEY) !== "accepted") {
-        setVisible(true);
-      }
-    } catch {
-      setVisible(false);
-    }
-  }, []);
+  const visible = useSyncExternalStore(
+    subscribe,
+    getSnapshot,
+    getServerSnapshot
+  );
 
   function handleAccept() {
     try {
-      localStorage.setItem(STORAGE_KEY, "accepted");
+      window.localStorage.setItem(STORAGE_KEY, "accepted");
     } catch {
       // игнорируем приватный режим браузера
     }
-    setVisible(false);
+    window.dispatchEvent(new Event(CONSENT_EVENT));
   }
 
   if (!visible) return null;
@@ -33,7 +49,7 @@ export default function CookieBanner() {
     <div
       role="dialog"
       aria-label="Уведомление об использовании файлов cookie"
-      className="fixed bottom-3 left-3 right-3 sm:left-auto sm:right-4 sm:max-w-md z-50 rounded-xl bg-[#0f172a] text-slate-100 border border-slate-700 shadow-2xl p-4"
+      className="fixed bottom-3 left-3 right-3 sm:left-auto sm:right-4 sm:max-w-md z-50 rounded-xl bg-[#0f172a] text-slate-100 border border-slate-700 shadow-2xl p-4 print:hidden"
     >
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <p className="text-xs leading-relaxed text-slate-200 flex-1">

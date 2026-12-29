@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import SiteFooter from "@/components/SiteFooter";
+import { COMPANY_REQUISITES } from "@/lib/company/requisites";
 import Link from "next/link";
 import { getDb } from "@/lib/db";
 
@@ -71,7 +73,7 @@ export default function StandardsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-[#0f172a] flex flex-col">
+    <div className="min-h-dvh bg-[#f8fafc] text-[#0f172a] flex flex-col">
       <header className="bg-[#0f172a] text-white border-b border-slate-800 px-4 sm:px-6 py-4">
         <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <Link href="/" className="font-mono font-bold text-lg tracking-tight">
@@ -85,6 +87,7 @@ export default function StandardsPage() {
             <Link href="/calculator" className="text-slate-300 hover:text-white">
               Калькулятор шт ↔ кг
             </Link>
+            <a href={COMPANY_REQUISITES.phoneHref} className="font-mono font-semibold text-amber-400 hover:text-amber-300 whitespace-nowrap">{COMPANY_REQUISITES.phoneDisplay}</a>
           </nav>
         </div>
       </header>
@@ -134,6 +137,7 @@ export default function StandardsPage() {
           </table>
         </div>
       </main>
+      <SiteFooter />
     </div>
   );
 }

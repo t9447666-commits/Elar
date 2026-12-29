@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import SiteFooter from "@/components/SiteFooter";
 import Link from "next/link";
 import { COMPANY_REQUISITES } from "@/lib/company/requisites";
 
@@ -21,7 +22,7 @@ const BREADCRUMB_LD = {
 
 export default function ContactsPage() {
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-[#0f172a] flex flex-col">
+    <div className="min-h-dvh bg-[#f8fafc] text-[#0f172a] flex flex-col">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(BREADCRUMB_LD) }}
@@ -41,6 +42,7 @@ export default function ContactsPage() {
             <Link href="/about" className="text-slate-300 hover:text-white">
               О компании
             </Link>
+            <a href={COMPANY_REQUISITES.phoneHref} className="font-mono font-semibold text-amber-400 hover:text-amber-300 whitespace-nowrap">{COMPANY_REQUISITES.phoneDisplay}</a>
           </nav>
         </div>
       </header>
@@ -111,7 +113,7 @@ export default function ContactsPage() {
             зд. 1/1 (удобный заезд для большегрузного транспорта с КАД).
           </p>
           <a
-            href="https://yandex.ru/maps/?text=188501%20Ленинградская%20область%20Владимировка%201%2F1"
+            href={`https://yandex.ru/maps/?text=${encodeURIComponent("188501 Ленинградская область Владимировка 1/1")}`}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-block text-xs font-mono text-[#1d4ed8] hover:underline"
@@ -120,6 +122,7 @@ export default function ContactsPage() {
           </a>
         </section>
       </main>
+      <SiteFooter />
     </div>
   );
 }

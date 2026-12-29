@@ -26,6 +26,20 @@ export const metadata: Metadata = {
     type: "website",
     siteName: "ELAR.GROUP",
     locale: "ru_RU",
+    images: [
+      {
+        url: "/images/og-elar.png",
+        width: 1200,
+        height: 630,
+        alt: "ELAR.GROUP — Крепёж и метизы оптом DIN, ГОСТ, ISO с НДС 22%",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: siteTitle,
+    description: siteDescription,
+    images: ["/images/og-elar.png"],
   },
   ...(yandexVerification || googleVerification
     ? {

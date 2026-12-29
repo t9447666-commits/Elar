@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import SiteFooter from "@/components/SiteFooter";
 import Link from "next/link";
 import { COMPANY_REQUISITES } from "@/lib/company/requisites";
 
@@ -12,9 +13,9 @@ export const metadata: Metadata = {
 
 export default function PrivacyPolicyPage() {
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-[#0f172a]">
+    <div className="min-h-dvh bg-[#f8fafc] text-[#0f172a] flex flex-col">
       <header className="bg-[#0f172a] text-white border-b border-slate-800 px-4 sm:px-6 py-3">
-        <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
+        <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <Link href="/" className="flex items-center gap-2.5">
             <span className="w-8 h-8 rounded bg-[#d97706] flex items-center justify-center font-mono font-bold text-sm">
               EL
@@ -29,6 +30,7 @@ export default function PrivacyPolicyPage() {
           >
             ← Вернуться в терминал подбора
           </Link>
+          <a href={COMPANY_REQUISITES.phoneHref} className="font-mono font-semibold text-amber-400 hover:text-amber-300 whitespace-nowrap">{COMPANY_REQUISITES.phoneDisplay}</a>
         </div>
       </header>
 
@@ -165,6 +167,7 @@ export default function PrivacyPolicyPage() {
           </section>
         </div>
       </main>
+      <SiteFooter />
     </div>
   );
 }

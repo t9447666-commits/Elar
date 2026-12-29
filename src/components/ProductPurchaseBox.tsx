@@ -61,7 +61,9 @@ export default function ProductPurchaseBox({
   const [checkoutOpen, setCheckoutOpen] = useState(false);
 
   useEffect(() => {
-    setCart(readStoredCart());
+    const rafId = window.requestAnimationFrame(() => {
+      setCart(readStoredCart());
+    });
     const piecePrice =
       product.pricePerPieceRub > 0
         ? product.pricePerPieceRub
@@ -73,6 +75,7 @@ export default function ProductPurchaseBox({
       category: product.categoryName || "Крепеж и метизы",
       variant: product.standardCode || undefined,
     });
+    return () => window.cancelAnimationFrame(rafId);
   }, [product]);
 
   const cartSummary = useMemo(() => {

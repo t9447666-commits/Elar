@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import BulkSpecImporter from "./BulkSpecImporter";
 import CheckoutModal from "./CheckoutModal";
+import SiteFooter from "./SiteFooter";
 import SizeMatrixGrid from "./SizeMatrixGrid";
 import {
   buildPalletMessageText,
@@ -115,27 +116,32 @@ export default function CaliperTerminal({
 
   const [cart, setCart] = useState<Record<string, CartItem>>({});
   const [cartHydrated, setCartHydrated] = useState(false);
+  const [checkoutNotice, setCheckoutNotice] = useState(false);
+  const [viewMode, setViewMode] = useState<"list" | "matrix" | "spec">("list");
 
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem("elar_pallet_v1");
-      if (raw) {
-        const parsed = JSON.parse(raw) as Record<string, CartItem>;
-        if (parsed && typeof parsed === "object") {
-          setCart(parsed);
+    const rafId = window.requestAnimationFrame(() => {
+      try {
+        const raw = window.localStorage.getItem("elar_pallet_v1");
+        if (raw) {
+          const parsed = JSON.parse(raw) as Record<string, CartItem>;
+          if (parsed && typeof parsed === "object") {
+            setCart(parsed);
+          }
         }
+        const sp = new URLSearchParams(window.location.search);
+        const qParam = sp.get("q")?.trim();
+        if (qParam) setQuery(qParam);
+        if (sp.get("import") === "1") {
+          setViewMode("spec");
+        }
+      } catch {
+        // ignore storage/url errors
+      } finally {
+        setCartHydrated(true);
       }
-      const sp = new URLSearchParams(window.location.search);
-      const qParam = sp.get("q")?.trim();
-      if (qParam) setQuery(qParam);
-      if (sp.get("import") === "1") {
-        setViewMode("spec");
-      }
-    } catch {
-      // ignore storage/url errors
-    } finally {
-      setCartHydrated(true);
-    }
+    });
+    return () => window.cancelAnimationFrame(rafId);
   }, []);
 
   useEffect(() => {
@@ -146,8 +152,6 @@ export default function CaliperTerminal({
       // ignore storage errors
     }
   }, [cart, cartHydrated]);
-  const [checkoutNotice, setCheckoutNotice] = useState(false);
-  const [viewMode, setViewMode] = useState<"list" | "matrix" | "spec">("list");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const [expandedAnalogSku, setExpandedAnalogSku] = useState<string | null>(null);
@@ -587,12 +591,12 @@ export default function CaliperTerminal({
     if (popup && !popup.closed) {
       popup.location.href = targetUrl;
     } else {
-      window.location.href = targetUrl;
+      window.open(targetUrl, "_self");
     }
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f8fafc] text-[#0f172a] overflow-x-clip">
+    <div className="min-h-dvh flex flex-col bg-[#f8fafc] text-[#0f172a] overflow-x-clip">
       {/* 1. Приборная панель шапки (компактная на мобильном) */}
       <header className="bg-[#0f172a] text-white border-b border-[#1e293b]">
         <div className="max-w-[1720px] mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
@@ -1684,117 +1688,7 @@ export default function CaliperTerminal({
         </aside>
       </main>
 
-      <footer className="bg-[#0f172a] text-slate-300 border-t border-slate-800 px-4 sm:px-6 py-6 text-xs">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="space-y-1">
-            <div className="font-mono font-bold text-white text-sm">
-              {COMPANY_REQUISITES.brand} · {COMPANY_REQUISITES.shortName}
-            </div>
-            <div className="text-slate-400">
-              ИНН {COMPANY_REQUISITES.inn} · КПП {COMPANY_REQUISITES.kpp} · ОГРН{" "}
-              {COMPANY_REQUISITES.ogrn}
-            </div>
-            <div className="text-slate-400">
-              {COMPANY_REQUISITES.warehouseAddress}
-            </div>
-          </div>
-
-          <div className="space-y-1">
-            <div className="font-mono text-slate-400 uppercase text-[10px]">
-              Отдел оптовых продаж (ЮЛ и ИП, НДС 22%)
-            </div>
-            <div className="flex flex-wrap items-center gap-3 font-mono">
-              <a
-                href={COMPANY_REQUISITES.phoneHref}
-                className="text-white hover:text-amber-400 font-semibold"
-              >
-                {COMPANY_REQUISITES.phoneDisplay}
-              </a>
-              <a
-                href={`mailto:${COMPANY_REQUISITES.email}`}
-                className="text-amber-400 hover:underline"
-              >
-                {COMPANY_REQUISITES.email}
-              </a>
-            </div>
-            <div className="text-slate-400 font-mono">
-              <a
-                href={COMPANY_REQUISITES.whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-emerald-400 hover:underline"
-              >
-                WhatsApp {COMPANY_REQUISITES.messengerPhoneDisplay}
-              </a>{" "}
-              ·{" "}
-              <a
-                href={COMPANY_REQUISITES.maxUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-blue-400 hover:underline"
-              >
-                MAX
-              </a>{" "}
-              · Telegram:{" "}
-              <a
-                href={COMPANY_REQUISITES.telegramBotUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-sky-400 hover:underline"
-              >
-                @ELAR_service_bot
-              </a>
-            </div>
-          </div>
-
-          <div className="space-y-1 md:text-right text-slate-400">
-            <div className="font-mono text-slate-300">
-              {COMPANY_REQUISITES.bank.name}
-            </div>
-            <div className="font-mono text-[11px]">
-              Р/С {COMPANY_REQUISITES.bank.rs} · БИК {COMPANY_REQUISITES.bank.bik}
-            </div>
-            <div className="text-[11px] text-slate-500">
-              Обработка данных по{" "}
-              <a
-                href="/privacy"
-                className="text-slate-300 underline hover:text-amber-400"
-              >
-                152-ФЗ РФ
-              </a>
-              . Отгрузка кратно упаковкам от 30 000 ₽.
-            </div>
-          </div>
-        </div>
-        <div className="max-w-7xl mx-auto mt-4 pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-slate-500">Регионы:</span>
-            <Link href="/regions/spb" className="hover:text-amber-400">
-              СПб и ЛО
-            </Link>
-            <Link href="/regions/msk" className="hover:text-amber-400">
-              Москва и МО
-            </Link>
-            <Link href="/regions/rf" className="hover:text-amber-400">
-              Промышленные регионы РФ
-            </Link>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Link href="/standards" className="hover:text-amber-400">
-              DIN ↔ ГОСТ ↔ ISO
-            </Link>
-            <Link href="/calculator" className="hover:text-amber-400">
-              Калькулятор веса
-            </Link>
-            <Link href="/about" className="hover:text-amber-400">
-              О компании
-            </Link>
-            <Link href="/contacts" className="hover:text-amber-400">
-              Контакты
-            </Link>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
       {/* Фиксированная нижняя панель заказа на смартфоне */}
       {cartSummary.totalPacks > 0 && (
         <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0f172a] text-white border-t border-slate-700 px-3 py-2.5 shadow-2xl">
