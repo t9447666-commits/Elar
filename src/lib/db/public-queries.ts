@@ -364,7 +364,8 @@ function expandTokenSynonyms(token: string): string[] {
   if (/^(оцинк|цинк|zn)/.test(t)) return ["цинк", "zn"];
   if (/^(нерж|нержав|inox)/.test(t)) return ["нерж", "a2", "а2", "a4", "а4"];
   if (/^(кислот)/.test(t)) return ["кислот", "a4", "а4"];
-  if (/^(гровер|пружин)/.test(t)) return ["гровер", "din 127", "пружин"];
+  if (/^(гровер)/.test(t)) return ["гровер", "din 127"];
+  if (/^(пружин)/.test(t)) return ["пружин", "din 127"];
   if (/^(кузовн|увеличен)/.test(t)) return ["кузовн", "din 9021", "увеличен"];
   if (/^(черн|оксид|фосфат)/.test(t)) return ["черн", "оксид", "фосфат"];
   if (/^(латун)/.test(t)) return ["латун", "л63"];
@@ -603,9 +604,9 @@ function buildSearchWhereClause(
         const stdOrParts: string[] = [];
         for (const v of stdVariants) {
           stdOrParts.push(
-            "((' ' || LOWER(p.search_text) || ' ') LIKE ? OR LOWER(COALESCE(s.code, '')) = ? OR LOWER(COALESCE(s.code, '')) LIKE ?)"
+            "((' ' || LOWER(p.search_text) || ' ') LIKE ? OR (' ' || LOWER(p.search_text) || ' ') LIKE ? OR LOWER(COALESCE(s.code, '')) = ? OR LOWER(COALESCE(s.code, '')) LIKE ?)"
           );
-          args.push(`% ${v} %`, v, `${v}-%`);
+          args.push(`% ${v} %`, `% ${v}-%`, v, `${v}-%`);
         }
         where.push(`(${stdOrParts.join(" OR ")})`);
         i += 1;
