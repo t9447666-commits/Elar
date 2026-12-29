@@ -17,6 +17,7 @@ interface OrderPayload {
   phone?: string;
   email?: string;
   deliveryComment?: string;
+  utmSummary?: string;
   consent152fz?: boolean;
   website?: string; // honeypot
   formOpenedAt?: number;
@@ -182,14 +183,18 @@ export async function POST(request: NextRequest) {
     const orderNumber = `EL-${ymd}-${rand}`;
 
     const cleanKpp = (body.kpp || "").replace(/\D/g, "").slice(0, 9) || null;
+    const utmSummaryClean =
+      typeof body.utmSummary === "string"
+        ? body.utmSummary.trim().slice(0, 500) || null
+        : null;
     const insertOrder = db.prepare(`
       INSERT INTO orders (
         order_number, channel, customer_inn, customer_kpp, customer_name,
-        contact_name, contact_phone, contact_email, delivery_comment,
+        contact_name, contact_phone, contact_email, delivery_comment, utm_summary,
         total_rub, total_weight_kg, status
       ) VALUES (
         @orderNumber, 'SITE', @inn, @kpp, @companyName,
-        @contactName, @phone, @email, @deliveryComment,
+        @contactName, @phone, @email, @deliveryComment, @utmSummary,
         @totalRub, @totalWeightKg, 'NEW'
       )
       RETURNING id
@@ -215,6 +220,7 @@ export async function POST(request: NextRequest) {
         phone,
         email: (body.email || "").trim() || null,
         deliveryComment: (body.deliveryComment || "").trim() || null,
+        utmSummary: utmSummaryClean,
         totalRub,
         totalWeightKg,
       }) as { id: number };
@@ -265,6 +271,7 @@ export async function POST(request: NextRequest) {
           contactPhone: phone,
           contactEmail: contactEmailClean,
           deliveryComment: deliveryCommentClean,
+          utmSummary: utmSummaryClean,
           totalRub,
           totalWeightKg,
           quoteUrl: `${siteUrl}/orders/${orderNumber}/quote?token=${quoteToken}`,

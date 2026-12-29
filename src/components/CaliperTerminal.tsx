@@ -382,6 +382,11 @@ export default function CaliperTerminal({
 
   function addPack(rawProduct: PublicProductDTO, delta = 1) {
     const product = resolveSelectedProduct(rawProduct);
+    const ecomPiecePrice =
+      product.pricePerPieceRub > 0
+        ? product.pricePerPieceRub
+        : product.pricePerPackRub / Math.max(1, product.packPieces || 1);
+    const ecomPieces = Math.abs(delta) * Math.max(1, product.packPieces || 1);
     if (delta > 0) {
       reachYmGoal("add_to_pallet", {
         sku: product.sku,
@@ -393,21 +398,21 @@ export default function CaliperTerminal({
         {
           id: product.sku,
           name: product.name,
-          price: product.pricePerPackRub,
+          price: ecomPiecePrice,
           category: product.categoryName || "Крепеж и метизы",
           variant: product.standardCode || undefined,
         },
-        delta
+        ecomPieces
       );
     } else if (delta < 0) {
       pushEcomRemove(
         {
           id: product.sku,
           name: product.name,
-          price: product.pricePerPackRub,
+          price: ecomPiecePrice,
           category: product.categoryName || "Крепеж и метизы",
         },
-        Math.abs(delta)
+        ecomPieces
       );
     }
     setCart((prev) => {

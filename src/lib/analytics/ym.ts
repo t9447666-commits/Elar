@@ -152,6 +152,8 @@ export function pushEcomPurchase(
   });
 }
 
+const UTM_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 дней
+
 export function captureUtmFromUrl(): void {
   if (typeof window === "undefined") return;
   try {
@@ -161,28 +163,53 @@ export function captureUtmFromUrl(): void {
       const val = sp.get(key)?.trim();
       if (val) found[key] = val.slice(0, 120);
     }
-    if (Object.keys(found).length > 0) {
-      const payload = {
-        ...found,
-        landing: window.location.pathname.slice(0, 160),
-      };
-      window.sessionStorage.setItem(UTM_STORAGE_KEY, JSON.stringify(payload));
+    const rawRef = (document.referrer || "").trim();
+    const isExternalRef =
+      rawRef.length > 0 && !rawRef.includes(window.location.hostname);
+
+    if (Object.keys(found).length > 0 || isExternalRef) {
+      const existingRaw = window.localStorage.getItem(UTM_STORAGE_KEY);
+      let prev: Record<string, unknown> = {};
+      if (existingRaw) {
+        try {
+          prev = JSON.parse(existingRaw) as Record<string, unknown>;
+        } catch {
+          prev = {};
+        }
+      }
+      // Новые UTM/yclid перезаписывают атрибуцию; внешний referrer пишем, если меток ещё нет
+      if (Object.keys(found).length > 0 || !prev.utm_source) {
+        const payload: Record<string, unknown> = {
+          ...found,
+          ...(isExternalRef ? { referrer: rawRef.slice(0, 180) } : {}),
+          landing: window.location.pathname.slice(0, 160),
+          savedAt: Date.now(),
+        };
+        window.localStorage.setItem(UTM_STORAGE_KEY, JSON.stringify(payload));
+      }
     }
   } catch {
-    // sessionStorage может быть недоступен в приватном режиме
+    // localStorage может быть недоступен в приватном режиме
   }
 }
 
 export function getStoredUtmSummary(): string {
   if (typeof window === "undefined") return "";
   try {
-    const raw = window.sessionStorage.getItem(UTM_STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(UTM_STORAGE_KEY) ||
+      window.sessionStorage.getItem(UTM_STORAGE_KEY);
     if (!raw) return "";
-    const parsed = JSON.parse(raw) as Record<string, string>;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const savedAt = Number(parsed.savedAt || 0);
+    if (savedAt > 0 && Date.now() - savedAt > UTM_TTL_MS) {
+      window.localStorage.removeItem(UTM_STORAGE_KEY);
+      return "";
+    }
     const parts = Object.entries(parsed)
-      .filter(([, v]) => Boolean(v))
-      .map(([k, v]) => `${k}=${v}`);
-    return parts.length > 0 ? `[UTM: ${parts.join(", ")}]` : "";
+      .filter(([k, v]) => k !== "savedAt" && typeof v === "string" && v.length > 0)
+      .map(([k, v]) => `${k}=${String(v)}`);
+    return parts.length > 0 ? parts.join(", ") : "";
   } catch {
     return "";
   }

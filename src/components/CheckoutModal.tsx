@@ -105,7 +105,7 @@ export default function CheckoutModal({
       const baseComment = address
         ? `${address}${deliveryComment ? ` | ${deliveryComment}` : ""}`
         : deliveryComment;
-      const finalComment = [baseComment, utmSummary].filter(Boolean).join(" | ");
+      const finalComment = baseComment;
 
       const res = await fetch("/api/orders", {
         method: "POST",
@@ -118,6 +118,7 @@ export default function CheckoutModal({
           phone,
           email,
           deliveryComment: finalComment,
+          utmSummary,
           consent152fz,
           website,
           formOpenedAt: openedAt,
@@ -152,10 +153,13 @@ export default function CheckoutModal({
         items.map((i) => ({
           id: i.product.sku,
           name: i.product.name,
-          price: i.product.pricePerPackRub,
+          price:
+            i.product.pricePerPieceRub > 0
+              ? i.product.pricePerPieceRub
+              : i.product.pricePerPackRub / Math.max(1, i.product.packPieces || 1),
           category: i.product.categoryName || "Крепеж и метизы",
           variant: i.product.standardCode || undefined,
-          quantity: i.packs,
+          quantity: i.packs * Math.max(1, i.product.packPieces || 1),
         }))
       );
 

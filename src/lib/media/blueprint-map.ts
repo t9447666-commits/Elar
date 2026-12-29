@@ -43,6 +43,10 @@ function resolveCategorySlug(
     ) {
       return "perforirovannyj";
     }
+    if (s.includes("штифт")) return "shtifty";
+    if (s.includes("шплинт")) return "shplinty";
+    if (s.includes("гвозд")) return "gvozdi";
+    if (s.includes("шпонк")) return "shponki";
     if (s.includes("болт")) return "bolty";
     return null;
   };
@@ -57,9 +61,17 @@ export function getBlueprintPath(
   return `/images/blueprints/${resolveCategorySlug(primaryName, fallbackCategory)}.svg`;
 }
 
+const YANDEX_JPG_FALLBACK: Record<string, string> = {
+  shtifty: "shpilki",
+  shplinty: "zaklyopki",
+  gvozdi: "samorezy",
+  shponki: "perforirovannyj",
+};
+
 export function getYandexImagePath(
   primaryName: string | null | undefined,
   fallbackCategory?: string | null | undefined
 ): string {
-  return `/images/yandex/${resolveCategorySlug(primaryName, fallbackCategory)}.jpg`;
+  const slug = resolveCategorySlug(primaryName, fallbackCategory);
+  return `/images/yandex/${YANDEX_JPG_FALLBACK[slug] ?? slug}.jpg`;
 }

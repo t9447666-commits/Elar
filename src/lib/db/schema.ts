@@ -148,6 +148,7 @@ CREATE TABLE IF NOT EXISTS orders (
   contact_phone TEXT NOT NULL,
   contact_email TEXT,
   delivery_comment TEXT,
+  utm_summary TEXT,
   total_rub REAL NOT NULL,
   total_weight_kg REAL NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'NEW' CHECK (status IN ('NEW', 'IN_REVIEW', 'INVOICED', 'PAID', 'SHIPPED', 'CANCELLED')),
@@ -393,6 +394,9 @@ export function initializeSchema(db: Database.Database): {
     .all() as Array<{ name: string }>;
   if (!orderCols.some((c) => c.name === "customer_kpp")) {
     db.exec("ALTER TABLE orders ADD COLUMN customer_kpp TEXT");
+  }
+  if (!orderCols.some((c) => c.name === "utm_summary")) {
+    db.exec("ALTER TABLE orders ADD COLUMN utm_summary TEXT");
   }
 
   const tablesRow = db

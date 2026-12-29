@@ -94,7 +94,10 @@ async function ProductCardContent({ params }: ProductPageProps) {
       priceCurrency: "RUB",
       price: product.pricePerPieceRub.toFixed(2),
       itemCondition: "https://schema.org/NewCondition",
-      availability: "https://schema.org/InStock",
+      availability:
+        (product.lomonosovQty || 0) > 0 || product.inStock
+          ? "https://schema.org/InStock"
+          : "https://schema.org/OutOfStock",
       seller: { "@type": "Organization", name: "ЭЛАР (ELAR.GROUP)" },
     },
   };

@@ -30,10 +30,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
   }
 
   const limitParam = request.nextUrl.searchParams.get("limit");
-  const limit = limitParam ? Number.parseInt(limitParam, 10) : 25000;
+  const limit = limitParam ? Number.parseInt(limitParam, 10) : 60000;
   const safeLimit = Number.isFinite(limit)
     ? Math.min(Math.max(limit, 1), 60000)
-    : 25000;
+    : 60000;
 
   const xml = buildYandexYmlFeed(safeLimit);
 

@@ -15,7 +15,7 @@ function escapeXml(raw: string): string {
  * Генерирует YML / XML фид для Яндекс.Товаров и Товарной галереи Директа
  * по актуальным ценам витрины (-1%..-3% ниже эталона, с учетом ручных скидок).
  */
-export function buildYandexYmlFeed(limitOffers = 25000): string {
+export function buildYandexYmlFeed(limitOffers = 60000): string {
   const db = getDb();
   const siteUrl = (
     process.env.NEXT_PUBLIC_SITE_URL || "https://elar.group"

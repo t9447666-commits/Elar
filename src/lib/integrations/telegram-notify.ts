@@ -23,6 +23,7 @@ export interface OrderTelegramNotificationPayload {
   contactPhone: string;
   contactEmail?: string | null;
   deliveryComment?: string | null;
+  utmSummary?: string | null;
   totalRub: number;
   totalWeightKg: number;
   quoteUrl: string;
@@ -105,6 +106,9 @@ export function formatOrderTelegramMessage(
   );
   if (p.deliveryComment) {
     lines.push(`• Комментарий: ${p.deliveryComment}`);
+  }
+  if (p.utmSummary) {
+    lines.push(`• Источник (UTM/yclid): ${p.utmSummary}`);
   }
 
   lines.push("", "🛡️ ИНН-СКОРИНГ (ФНС / ЕГРЮЛ):");

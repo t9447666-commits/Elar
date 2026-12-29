@@ -62,10 +62,14 @@ export default function ProductPurchaseBox({
 
   useEffect(() => {
     setCart(readStoredCart());
+    const piecePrice =
+      product.pricePerPieceRub > 0
+        ? product.pricePerPieceRub
+        : product.pricePerPackRub / Math.max(1, product.packPieces || 1);
     pushEcomDetail({
       id: product.sku,
       name: product.name,
-      price: product.pricePerPackRub,
+      price: piecePrice,
       category: product.categoryName || "Крепеж и метизы",
       variant: product.standardCode || undefined,
     });
@@ -140,11 +144,14 @@ export default function ProductPurchaseBox({
       {
         id: product.sku,
         name: product.name,
-        price: product.pricePerPackRub,
+        price:
+          product.pricePerPieceRub > 0
+            ? product.pricePerPieceRub
+            : product.pricePerPackRub / Math.max(1, product.packPieces || 1),
         category: product.categoryName || "Крепеж и метизы",
         variant: product.standardCode || undefined,
       },
-      safePacks
+      safePacks * Math.max(1, product.packPieces || 1)
     );
 
     if (openCheckoutAfter) {
