@@ -1,4 +1,5 @@
 import { closeDb, getDb } from "../db";
+import { rebuildProductsFts } from "../db/fts";
 import { initializeSchema } from "../db/schema";
 import { recalculateLowestMarketPrices } from "../pricing/price-engine";
 import { canonizeToElarStandard } from "./elar-naming-canonizer";
@@ -62,6 +63,20 @@ export function runCatalogDeduplication() {
       .get() as { cnt: number }
   ).cnt;
 
+  // Обновляем таблицу соответствия стандартов DIN <-> ГОСТ <-> ISO по актуальному справочнику
+  const allStds = db
+    .prepare("SELECT id, code FROM standards")
+    .all() as Array<{ id: number; code: string }>;
+  const updStdAnalogs = db.prepare(
+    "UPDATE standards SET analog_codes = ? WHERE id = ?"
+  );
+  const txStds = db.transaction(() => {
+    for (const st of allStds) {
+      updStdAnalogs.run(JSON.stringify(getAnalogCodes(st.code)), st.id);
+    }
+  });
+  txStds();
+
   // Фаза 1: Точная переканонизация из supplier_raw_name
   const rows = db
     .prepare(
@@ -87,7 +102,7 @@ export function runCatalogDeduplication() {
     .all() as ProductRow[];
 
   const updCanon = db.prepare(
-    `UPDATE products SET name = ?, slug = ?, search_text = ?, updated_at = datetime('now') WHERE id = ?`
+    `UPDATE products SET name = ?, slug = ?, search_text = ?, diameter_mm = ?, updated_at = datetime('now') WHERE id = ?`
   );
 
   let recanonized = 0;
@@ -108,12 +123,10 @@ export function runCatalogDeduplication() {
       if (!res.ok) continue;
 
       r.name = res.canonicalName;
-      const analogs = getAnalogCodes(r.standardCode ?? null);
       const searchText = [
         r.sku,
         res.canonicalName,
         r.standardCode ?? "",
-        analogs.join(" "),
         r.diameter ?? "",
         r.diameter && r.lengthMm ? `${r.diameter}x${r.lengthMm}` : "",
         r.diameter && r.lengthMm
@@ -132,8 +145,13 @@ export function runCatalogDeduplication() {
         .replace(/\s+/g, " ")
         .trim();
 
+      const parsedDiaNum = r.diameter
+        ? Number.parseFloat(r.diameter.replace(/[^0-9.,]/g, "").replace(",", "."))
+        : Number.NaN;
+      const diaMm = Number.isFinite(parsedDiaNum) && parsedDiaNum > 0 ? parsedDiaNum : null;
+
       const tempSlug = `${slugify(res.canonicalName)}-${r.sku.toLowerCase()}`;
-      updCanon.run(res.canonicalName, tempSlug, searchText, r.id);
+      updCanon.run(res.canonicalName, tempSlug, searchText, diaMm, r.id);
       recanonized += 1;
     }
   });
@@ -314,6 +332,11 @@ export function runCatalogDeduplication() {
   const recalc = recalculateLowestMarketPrices();
   console.log(
     `💰 Пересчет цен после склейки: оценено=${recalc.evaluatedProducts}, обновлено=${recalc.repricedProducts}, карантин=${recalc.quarantinedOffers}`
+  );
+
+  const ftsRes = rebuildProductsFts(db);
+  console.log(
+    `🔎 Пересобран FTS5-индекс: ${ftsRes.indexedCount} SKU за ${ftsRes.elapsedMs} мс`
   );
 
   db.exec("PRAGMA optimize;");

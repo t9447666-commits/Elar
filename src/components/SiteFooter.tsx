@@ -81,7 +81,7 @@ export default function SiteFooter() {
             >
               152-ФЗ РФ
             </Link>
-            . Отгрузка кратно упаковкам от 30 000 ₽.
+            . Оптовые поставки с НДС 22% от 30 000 ₽ · Склад Ломоносов / Петергоф.
           </div>
         </div>
       </div>
@@ -110,7 +110,7 @@ export default function SiteFooter() {
             Калькулятор веса
           </Link>
           <Link href="/about" className="hover:text-amber-400">
-            О компании
+            О компании и доставке
           </Link>
           <Link href="/contacts" className="hover:text-amber-400">
             Контакты

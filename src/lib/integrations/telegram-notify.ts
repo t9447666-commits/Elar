@@ -131,7 +131,7 @@ export function formatOrderTelegramMessage(
     const srcTag =
       it.sourceDecision === "OWN_WAREHOUSE" ? "Склад ЭЛАР" : "Под закупку";
     lines.push(
-      `${idx + 1}. ${it.name} — ${it.qty} уп. (${formatRub(it.lineTotalRub)} ₽) [${srcTag}]`
+      `${idx + 1}. ${it.name} — ${it.qty.toLocaleString("ru-RU")} шт. (${formatRub(it.lineTotalRub)} ₽) [${srcTag}]`
     );
   }
   if (p.items.length > 10) {

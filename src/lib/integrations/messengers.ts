@@ -3,7 +3,7 @@ import type { PublicProductDTO } from "@/lib/db/public-queries";
 
 export interface MessengerCartLine {
   product: PublicProductDTO;
-  packs: number;
+  pieces: number;
 }
 
 export function buildPalletMessageText(
@@ -16,8 +16,12 @@ export function buildPalletMessageText(
   }
 
   const lines = items.slice(0, 20).map((it, idx) => {
-    const sum = (it.product.pricePerPackRub * it.packs).toFixed(2);
-    return `${idx + 1}. ${it.product.name} (#${it.product.sku}) — ${it.packs} уп. (${sum} ₽)`;
+    const piecePrice =
+      it.product.pricePerPieceRub > 0
+        ? it.product.pricePerPieceRub
+        : it.product.pricePerPackRub / Math.max(1, it.product.packPieces || 1);
+    const sum = (piecePrice * it.pieces).toFixed(2);
+    return `${idx + 1}. ${it.product.name} (#${it.product.sku}) — ${it.pieces.toLocaleString("ru-RU")} шт. (${sum} ₽)`;
   });
 
   if (items.length > 20) {

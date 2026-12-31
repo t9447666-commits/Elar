@@ -44,6 +44,7 @@ export function buildYandexYmlFeed(limitOffers = 60000): string {
         p.coating,
         p.pack_pieces AS packPieces,
         p.pack_weight_kg AS packWeightKg,
+        p.weight_per_1000_kg AS weightPer1000Kg,
         p.price_per_pack_rub AS pricePerPackRub,
         p.price_per_piece_rub AS pricePerPieceRub,
         p.manager_discount_percent AS managerDiscountPercent,
@@ -73,6 +74,7 @@ export function buildYandexYmlFeed(limitOffers = 60000): string {
     coating: string | null;
     packPieces: number;
     packWeightKg: number;
+    weightPer1000Kg: number;
     pricePerPackRub: number;
     pricePerPieceRub: number;
     managerDiscountPercent: number;
@@ -130,8 +132,7 @@ export function buildYandexYmlFeed(limitOffers = 60000): string {
         : null,
       p.strengthClass ? `Класс прочности ${p.strengthClass}.` : null,
       p.coating ? `Покрытие: ${p.coating}.` : null,
-      `Заводская фасовка: ${p.packPieces || 1} шт.`,
-      "Оптовая поставка для ЮЛ и ИП от 30 000 ₽ с НДС 22%. Отгрузка СПб/ЛО, доставка Москва/МО и РФ.",
+      "Оптовая поставка для ЮЛ и ИП от 30 000 ₽ с НДС 22%. Склад Ломоносов / Петергоф, доставка СПб, Москва и РФ.",
     ].filter(Boolean);
 
     chunks.push(
@@ -182,12 +183,9 @@ export function buildYandexYmlFeed(limitOffers = 60000): string {
         `    <param name="Покрытие">${escapeXml(p.coating)}</param>`
       );
     }
-    chunks.push(
-      `    <param name="Фасовка" unit="шт">${p.packPieces || 1}</param>`
-    );
-    if (p.packWeightKg > 0) {
+    if (p.weightPer1000Kg && p.weightPer1000Kg > 0) {
       chunks.push(
-        `    <param name="Вес упаковки" unit="кг">${p.packWeightKg}</param>`
+        `    <param name="Вес 1000 шт" unit="кг">${p.weightPer1000Kg}</param>`
       );
     }
     chunks.push("  </offer>");

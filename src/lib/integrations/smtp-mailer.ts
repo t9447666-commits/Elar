@@ -59,7 +59,7 @@ export async function sendOrderEmails(
   const itemsLines = payload.items
     .map(
       (it, idx) =>
-        `${idx + 1}. ${it.name} (#${it.sku}) — ${it.qty} уп. = ${formatRub(it.lineTotalRub)} ₽ [${
+        `${idx + 1}. ${it.name} (#${it.sku}) — ${it.qty.toLocaleString("ru-RU")} шт. = ${formatRub(it.lineTotalRub)} ₽ [${
           it.sourceDecision === "OWN_WAREHOUSE" ? "Склад ЭЛАР" : "Под закупку"
         }]`
     )

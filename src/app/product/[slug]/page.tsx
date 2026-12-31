@@ -31,7 +31,7 @@ export async function generateMetadata({
     return { title: "Товар не найден — ELAR.GROUP" };
   }
   const title = `${product.name} — купить оптом от ${formatRub(product.pricePerPieceRub)} ₽/шт. | ELAR.GROUP`;
-  const description = `${product.name} (артикул #${product.sku}). Оптовая поставка крепежа и метизов для ЮЛ и ИП с НДС 22%. Склад Ломоносов и Удаленный склад. Минимальный заказ от 30 000 ₽.`;
+  const description = `${product.name} (артикул #${product.sku}). Оптовая поставка крепежа и метизов для ЮЛ и ИП с НДС 22%. Склад Ломоносов / Петергоф и Удаленный склад. Минимальный заказ от 30 000 ₽.`;
   const canonicalPath = `/product/${product.slug}`;
 
   return {
@@ -155,11 +155,17 @@ async function ProductCardContent({ params }: ProductPageProps) {
             </span>
             <span className="font-bold tracking-tight">ELAR.GROUP</span>
           </Link>
-          <div className="flex items-center gap-3 text-xs font-mono">
+          <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
+            <Link href="/about" className="text-slate-200 hover:text-amber-400">
+              О компании и доставке
+            </Link>
+            <Link href="/contacts" className="text-slate-200 hover:text-amber-400">
+              Склад и контакты
+            </Link>
             <span className="text-amber-400">ОПТ ОТ 30 000 ₽ · НДС 22%</span>
             <a
               href={COMPANY_REQUISITES.phoneHref}
-              className="text-slate-200 hover:text-white"
+              className="text-slate-200 hover:text-white font-semibold"
             >
               {COMPANY_REQUISITES.phoneDisplay}
             </a>
@@ -226,27 +232,27 @@ async function ProductCardContent({ params }: ProductPageProps) {
                 </div>
               </div>
               <div className="p-2.5 rounded bg-slate-50 border border-slate-200">
+                <div className="text-[#475569]">Материал</div>
+                <div className="font-semibold mt-0.5">
+                  {product.material || "Сталь"}
+                </div>
+              </div>
+              <div className="p-2.5 rounded bg-slate-50 border border-slate-200">
                 <div className="text-[#475569]">Покрытие</div>
                 <div className="font-semibold mt-0.5">
                   {product.coating || "Без покрытия"}
                 </div>
               </div>
               <div className="p-2.5 rounded bg-slate-50 border border-slate-200">
-                <div className="text-[#475569]">Фасовка упаковки</div>
+                <div className="text-[#475569]">Единица учета</div>
                 <div className="font-mono font-semibold mt-0.5">
-                  {product.packPieces} шт.
+                  Поштучно (шт.)
                 </div>
               </div>
               <div className="p-2.5 rounded bg-slate-50 border border-slate-200">
-                <div className="text-[#475569]">Вес упаковки</div>
-                <div className="font-mono font-semibold mt-0.5">
-                  {product.packWeightKg > 0 ? `${product.packWeightKg} кг` : "—"}
-                </div>
-              </div>
-              <div className="p-2.5 rounded bg-slate-50 border border-slate-200">
-                <div className="text-[#475569]">Условия продажи</div>
+                <div className="text-[#475569]">Отгрузка и доставка</div>
                 <div className="font-semibold mt-0.5">
-                  ЮЛ/ИП от 30 000 ₽
+                  Склад Ломоносов / Петергоф · ТК по РФ
                 </div>
               </div>
             </div>

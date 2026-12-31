@@ -145,7 +145,7 @@ function saveTelegramOrder(
       order_id, product_id, sku, name, qty, unit,
       unit_price_rub, manual_discount_percent, line_total_rub, source_decision
     ) VALUES (
-      @orderId, @productId, @sku, @name, @qty, 'уп',
+      @orderId, @productId, @sku, @name, @qty, 'шт',
       @unitPriceRub, 0, @lineTotalRub, @sourceDecision
     )
   `);
@@ -170,7 +170,7 @@ function saveTelegramOrder(
     }) as { id: number };
 
     for (const item of summary.items) {
-      if (!item.matchedProduct || item.recommendedPacks <= 0) continue;
+      if (!item.matchedProduct || item.resultingPieces <= 0) continue;
       const prodRow = findProdId.get(item.matchedProduct.sku) as
         | { id: number }
         | undefined;
@@ -179,14 +179,19 @@ function saveTelegramOrder(
         : undefined;
       const onOwn = (stockRow?.qty ?? 0) > 0;
       const sourceDecision = onOwn ? "OWN_WAREHOUSE" : "COMPETITOR_BUYOUT";
+      const piecePrice =
+        item.matchedProduct.pricePerPieceRub > 0
+          ? item.matchedProduct.pricePerPieceRub
+          : item.matchedProduct.pricePerPackRub /
+            Math.max(1, item.matchedProduct.packPieces || 1);
 
       insertItem.run({
         orderId: row.id,
         productId: prodRow?.id ?? null,
         sku: item.matchedProduct.sku,
         name: item.matchedProduct.name,
-        qty: item.recommendedPacks,
-        unitPriceRub: item.matchedProduct.pricePerPackRub,
+        qty: item.resultingPieces,
+        unitPriceRub: Math.round(piecePrice * 10000) / 10000,
         lineTotalRub: item.lineTotalRub,
         sourceDecision,
       });
@@ -194,7 +199,7 @@ function saveTelegramOrder(
       savedItems.push({
         sku: item.matchedProduct.sku,
         name: item.matchedProduct.name,
-        qty: item.recommendedPacks,
+        qty: item.resultingPieces,
         lineTotalRub: item.lineTotalRub,
         sourceDecision,
       });
@@ -253,9 +258,12 @@ async function handleUpdate(upd: TgUpdate) {
           const items = JSON.parse(share.items_json) as Array<{
             sku: string;
             name: string;
+            pieces?: number;
             packs: number;
             packPieces: number;
+            pieceWeightKg?: number;
             packWeightKg: number;
+            pricePerPieceRub?: number;
             pricePerPackRub: number;
           }>;
           const summary: SpecMatchSummary = {
@@ -264,83 +272,103 @@ async function handleUpdate(upd: TgUpdate) {
             exactCount: items.length,
             analogCount: 0,
             notFoundCount: 0,
-            totalPacks: items.reduce((s, it) => s + it.packs, 0),
-            totalPieces: items.reduce((s, it) => s + it.packs * it.packPieces, 0),
+            totalPacks: items.reduce((s, it) => s + (it.packs || 1), 0),
+            totalPieces: items.reduce(
+              (s, it) => s + (it.pieces ?? it.packs * Math.max(1, it.packPieces || 1)),
+              0
+            ),
             totalRub: share.total_rub,
             totalWeightKg: share.total_weight_kg,
-            items: items.map((it, idx) => ({
-              lineNumber: idx + 1,
-              rawLine: it.name,
-              parsed: {
+            items: items.map((it, idx) => {
+              const pcs = it.pieces ?? it.packs * Math.max(1, it.packPieces || 1);
+              const pcPrice =
+                it.pricePerPieceRub && it.pricePerPieceRub > 0
+                  ? it.pricePerPieceRub
+                  : it.packPieces > 0
+                    ? it.pricePerPackRub / it.packPieces
+                    : it.pricePerPackRub;
+              const pcWeight =
+                it.pieceWeightKg && it.pieceWeightKg > 0
+                  ? it.pieceWeightKg
+                  : it.packPieces > 0
+                    ? it.packWeightKg / it.packPieces
+                    : 0;
+              return {
+                lineNumber: idx + 1,
                 rawLine: it.name,
-                itemKind: null,
-                standardCode: null,
-                diameter: null,
-                lengthMm: null,
-                strengthClass: null,
-                coating: null,
-                requestedQty: it.packs * it.packPieces,
-                requestedUnit: "шт" as const,
-                hasExplicitQty: true,
-              },
-              confidence: "EXACT" as const,
-              score: 100,
-              alternatives: [],
-              reason: "Из Паллеты отгрузки сайта",
-              note: "",
-              resultingPieces: it.packs * it.packPieces,
-              resultingWeightKg: Math.round(it.packWeightKg * it.packs * 100) / 100,
-              requestedQty: it.packs * it.packPieces,
-              requestedUnit: "шт",
-              recommendedPacks: it.packs,
-              lineTotalRub: Math.round(it.pricePerPackRub * it.packs * 100) / 100,
-              lineWeightKg: Math.round(it.packWeightKg * it.packs * 100) / 100,
-              matchedProduct: {
-                id: 0,
-                sku: it.sku,
-                slug: it.sku.toLowerCase(),
-                name: it.name,
-                categorySlug: null,
-                categoryName: null,
-                standardCode: null,
-                analogCodes: [],
-                diameter: null,
-                lengthMm: null,
-                strengthClass: null,
-                hardness: null,
-                isHighStrength: false,
-                coating: null,
-                material: null,
-                unit: "шт",
-                packPieces: it.packPieces,
-                packWeightKg: it.packWeightKg,
-                weightPer1000Kg: 0,
-                pricePerPackRub: it.pricePerPackRub,
-                pricePerPieceRub:
-                  it.packPieces > 0 ? it.pricePerPackRub / it.packPieces : 0,
-                pricePerKgRub: 0,
-                inStock: true,
-                lomonosovQty: 0,
-                remoteInStock: true,
-                blueprintPath: "/images/blueprints/bolty.svg",
-                packVariants: [],
-              },
-            })),
+                parsed: {
+                  itemKind: null,
+                  standardCode: null,
+                  diameter: null,
+                  lengthMm: null,
+                  strengthClass: null,
+                  requestedQty: pcs,
+                  requestedUnit: "шт" as const,
+                  hasExplicitQty: true,
+                },
+                confidence: "EXACT" as const,
+                score: 100,
+                alternatives: [],
+                note: null,
+                resultingPieces: pcs,
+                resultingWeightKg: Math.round(pcWeight * pcs * 100) / 100,
+                recommendedPacks: Math.max(
+                  1,
+                  Math.ceil(pcs / Math.max(1, it.packPieces || 1))
+                ),
+                lineTotalRub: Math.round(pcPrice * pcs * 100) / 100,
+                matchedProduct: {
+                  id: 0,
+                  sku: it.sku,
+                  slug: it.sku.toLowerCase(),
+                  name: it.name,
+                  categorySlug: null,
+                  categoryName: null,
+                  standardCode: null,
+                  analogCodes: [],
+                  diameter: null,
+                  lengthMm: null,
+                  strengthClass: null,
+                  hardness: null,
+                  isHighStrength: false,
+                  coating: null,
+                  material: null,
+                  unit: "шт",
+                  packPieces: Math.max(1, it.packPieces || 1),
+                  packWeightKg: it.packWeightKg,
+                  pieceWeightKg: pcWeight,
+                  weightPer1000Kg: 0,
+                  pricePerPackRub: it.pricePerPackRub,
+                  pricePerPieceRub: pcPrice,
+                  pricePerKgRub: 0,
+                  inStock: true,
+                  lomonosovQty: 0,
+                  remoteInStock: true,
+                  remoteStockLabel: "в наличии",
+                  blueprintPath: "/images/blueprints/bolty.svg",
+                  packVariants: [],
+                },
+              };
+            }),
           };
 
-          const lines = items
-            .slice(0, 15)
-            .map(
-              (it, idx) =>
-                `${idx + 1}. ${it.name} — ${it.packs} уп. (${(it.pricePerPackRub * it.packs).toFixed(2)} ₽)`
-            );
+          const lines = items.slice(0, 15).map((it, idx) => {
+            const pcs = it.pieces ?? it.packs * Math.max(1, it.packPieces || 1);
+            const pcPrice =
+              it.pricePerPieceRub && it.pricePerPieceRub > 0
+                ? it.pricePerPieceRub
+                : it.packPieces > 0
+                  ? it.pricePerPackRub / it.packPieces
+                  : it.pricePerPackRub;
+            return `${idx + 1}. ${it.name} — ${pcs.toLocaleString("ru-RU")} шт. (${(pcPrice * pcs).toFixed(2)} ₽)`;
+          });
 
           if (share.total_rub >= MIN_ORDER_RUB) {
             chatStates.set(chatId, { step: "WAIT_INN", summary });
             await sendText(
               chatId,
               [
-                `📦 Получена ваша Паллета отгрузки с сайта ELAR.GROUP (${items.length} поз.):`,
+                `📦 Получен ваш заказ с сайта ELAR.GROUP (${items.length} поз.):`,
                 ...lines,
                 "",
                 `💰 Итого с НДС 22%: ${share.total_rub.toFixed(2)} ₽`,
@@ -354,7 +382,7 @@ async function handleUpdate(upd: TgUpdate) {
             await sendText(
               chatId,
               [
-                `📦 Получена ваша Паллета отгрузки с сайта ELAR.GROUP (${items.length} поз.):`,
+                `📦 Получен ваш заказ с сайта ELAR.GROUP (${items.length} поз.):`,
                 ...lines,
                 "",
                 `💰 Итого с НДС 22%: ${share.total_rub.toFixed(2)} ₽`,
@@ -462,7 +490,7 @@ async function handleUpdate(upd: TgUpdate) {
       .slice(0, 15)
       .map(
         (i, idx) =>
-          `${idx + 1}. ${i.matchedProduct!.name} — ${i.recommendedPacks} уп. (${i.lineTotalRub.toFixed(2)} ₽)`
+          `${idx + 1}. ${i.matchedProduct!.name} — ${i.resultingPieces.toLocaleString("ru-RU")} шт. (${i.lineTotalRub.toFixed(2)} ₽)`
       );
 
     if (summary.totalRub < MIN_ORDER_RUB) {

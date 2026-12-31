@@ -21,7 +21,7 @@ interface OrderPayload {
   consent152fz?: boolean;
   website?: string; // honeypot
   formOpenedAt?: number;
-  items?: Array<{ sku: string; packs: number }>;
+  items?: Array<{ sku: string; pieces?: number; packs?: number }>;
 }
 
 const MIN_ORDER_RUB = 30000;
@@ -93,15 +93,16 @@ export async function POST(request: NextRequest) {
     const reqItems = Array.isArray(body.items) ? body.items : [];
     if (reqItems.length === 0) {
       return NextResponse.json(
-        { error: "Паллета заказа пуста" },
+        { error: "Ваш заказ пуст" },
         { status: 400 }
       );
     }
 
-    // 4. Серверный пересчет цен и веса из БД (никогда не верим ценам клиента)
+    // 4. Серверный пересчет штучных цен и веса из БД (никогда не верим ценам клиента)
     const db = getDb();
     const findProdStmt = db.prepare(`
-      SELECT id, sku, name, price_per_pack_rub, manager_discount_percent, pack_weight_kg
+      SELECT id, sku, name, pack_pieces, price_per_pack_rub, price_per_piece_rub,
+             manager_discount_percent, pack_weight_kg, weight_per_1000_kg
       FROM products
       WHERE sku = ? AND is_active = 1 AND is_frozen = 0 AND price_per_pack_rub > 0
       LIMIT 1
@@ -119,7 +120,7 @@ export async function POST(request: NextRequest) {
       productId: number;
       sku: string;
       name: string;
-      packs: number;
+      pieces: number;
       unitPriceRub: number;
       discountPct: number;
       lineTotalRub: number;
@@ -127,37 +128,57 @@ export async function POST(request: NextRequest) {
     }> = [];
 
     for (const line of reqItems) {
-      const packs = Math.floor(Number(line.packs));
-      if (!line.sku || !Number.isFinite(packs) || packs <= 0) continue;
-
+      if (!line.sku) continue;
       const prod = findProdStmt.get(String(line.sku).trim()) as
         | {
             id: number;
             sku: string;
             name: string;
+            pack_pieces: number;
             price_per_pack_rub: number;
+            price_per_piece_rub: number;
             manager_discount_percent: number;
             pack_weight_kg: number;
+            weight_per_1000_kg: number;
           }
         | undefined;
 
       if (!prod) continue;
 
+      const safePackPieces = Math.max(1, prod.pack_pieces || 1);
+      const pieces =
+        typeof line.pieces === "number" && Number.isFinite(line.pieces) && line.pieces > 0
+          ? Math.floor(line.pieces)
+          : Math.floor((Number(line.packs) || 0) * safePackPieces);
+
+      if (!Number.isFinite(pieces) || pieces <= 0) continue;
+
       const factor = Math.max(0, 1 - (prod.manager_discount_percent || 0) / 100);
-      const unitPrice = Math.round(prod.price_per_pack_rub * factor * 100) / 100;
-      const lineTotal = Math.round(unitPrice * packs * 100) / 100;
+      const rawPiecePrice =
+        prod.price_per_piece_rub > 0
+          ? prod.price_per_piece_rub
+          : prod.price_per_pack_rub / safePackPieces;
+      const unitPrice = Math.round(rawPiecePrice * factor * 10000) / 10000;
+      const lineTotal = Math.round(unitPrice * pieces * 100) / 100;
+
+      const pieceWeightKg =
+        prod.weight_per_1000_kg > 0
+          ? prod.weight_per_1000_kg / 1000
+          : prod.pack_weight_kg > 0
+            ? prod.pack_weight_kg / safePackPieces
+            : 0;
 
       const stockRow = findStockStmt.get(prod.id) as { qty: number | null } | undefined;
       const onOwnWarehouse = (stockRow?.qty ?? 0) > 0;
 
       totalRub += lineTotal;
-      totalWeightKg += (prod.pack_weight_kg || 0) * packs;
+      totalWeightKg += pieceWeightKg * pieces;
 
       verifiedLines.push({
         productId: prod.id,
         sku: prod.sku,
         name: prod.name,
-        packs,
+        pieces,
         unitPriceRub: unitPrice,
         discountPct: prod.manager_discount_percent || 0,
         lineTotalRub: lineTotal,
@@ -205,7 +226,7 @@ export async function POST(request: NextRequest) {
         order_id, product_id, sku, name, qty, unit,
         unit_price_rub, manual_discount_percent, line_total_rub, source_decision
       ) VALUES (
-        @orderId, @productId, @sku, @name, @qty, 'уп',
+        @orderId, @productId, @sku, @name, @qty, 'шт',
         @unitPriceRub, @discountPct, @lineTotalRub, @sourceDecision
       )
     `);
@@ -231,7 +252,7 @@ export async function POST(request: NextRequest) {
           productId: item.productId,
           sku: item.sku,
           name: item.name,
-          qty: item.packs,
+          qty: item.pieces,
           unitPriceRub: item.unitPriceRub,
           discountPct: item.discountPct,
           lineTotalRub: item.lineTotalRub,
@@ -279,7 +300,7 @@ export async function POST(request: NextRequest) {
           items: verifiedLines.map((it) => ({
             sku: it.sku,
             name: it.name,
-            qty: it.packs,
+            qty: it.pieces,
             lineTotalRub: it.lineTotalRub,
             sourceDecision: it.sourceDecision,
           })),

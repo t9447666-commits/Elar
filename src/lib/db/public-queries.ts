@@ -28,6 +28,7 @@ export interface PublicProductDTO {
   unit: string;
   packPieces: number;
   packWeightKg: number;
+  pieceWeightKg: number;
   weightPer1000Kg: number;
   pricePerPackRub: number;
   pricePerPieceRub: number;
@@ -35,6 +36,7 @@ export interface PublicProductDTO {
   inStock: boolean;
   lomonosovQty: number;
   remoteInStock: boolean;
+  remoteStockLabel: string | null;
   blueprintPath: string;
   packVariants: PackVariantDTO[];
 }
@@ -78,6 +80,7 @@ interface RawProductRow {
   pricePerKgRub: number;
   managerDiscountPercent: number;
   benchmarkInStock: number;
+  remoteStockLabel: string | null;
   lomonosovQty: number;
   packVariantsJson?: string | null;
 }
@@ -94,7 +97,19 @@ function mapProductRow(r: RawProductRow): PublicProductDTO {
     }
   }
 
-  const pieceRub = Math.round(r.pricePerPieceRub * factor * 10000) / 10000;
+  const safePackPieces = Math.max(1, r.packPieces || 1);
+  const rawPiecePrice =
+    r.pricePerPieceRub > 0
+      ? r.pricePerPieceRub
+      : r.pricePerPackRub / safePackPieces;
+  const pieceRub = Math.round(rawPiecePrice * factor * 10000) / 10000;
+  const pieceWeightKg =
+    r.weightPer1000Kg > 0
+      ? r.weightPer1000Kg / 1000
+      : r.packWeightKg > 0
+        ? r.packWeightKg / safePackPieces
+        : 0;
+
   let packVariants: PackVariantDTO[] = [];
   if (r.packVariantsJson) {
     try {
@@ -134,15 +149,21 @@ function mapProductRow(r: RawProductRow): PublicProductDTO {
     coating: r.coating,
     material: r.material,
     unit: r.unit,
-    packPieces: r.packPieces || 1,
+    packPieces: safePackPieces,
     packWeightKg: r.packWeightKg || 0,
+    pieceWeightKg: Math.round(pieceWeightKg * 100000) / 100000,
     weightPer1000Kg: r.weightPer1000Kg || 0,
     pricePerPackRub: Math.round(r.pricePerPackRub * factor * 100) / 100,
-    pricePerPieceRub: Math.round(r.pricePerPieceRub * factor * 10000) / 10000,
+    pricePerPieceRub: pieceRub,
     pricePerKgRub: Math.round(r.pricePerKgRub * factor * 100) / 100,
-    inStock: r.benchmarkInStock === 1 || (r.lomonosovQty ?? 0) > 0,
+    inStock:
+      r.benchmarkInStock === 1 ||
+      Boolean(r.remoteStockLabel) ||
+      (r.lomonosovQty ?? 0) > 0,
     lomonosovQty: Math.round((r.lomonosovQty ?? 0) * 100) / 100,
-    remoteInStock: r.benchmarkInStock === 1,
+    remoteInStock: r.benchmarkInStock === 1 || Boolean(r.remoteStockLabel),
+    remoteStockLabel:
+      r.remoteStockLabel ?? (r.benchmarkInStock === 1 ? "в наличии" : null),
     blueprintPath: getBlueprintPath(r.name, r.categoryName),
     packVariants,
   };
@@ -174,6 +195,7 @@ const BASE_SELECT = `
     p.price_per_kg_rub AS pricePerKgRub,
     p.manager_discount_percent AS managerDiscountPercent,
     p.benchmark_in_stock AS benchmarkInStock,
+    p.remote_stock_label AS remoteStockLabel,
     p.pack_variants_json AS packVariantsJson,
     COALESCE((SELECT SUM(ws.qty_available) FROM warehouse_stock ws WHERE ws.product_id = p.id AND ws.qty_available > 0), 0) AS lomonosovQty
   FROM products p
@@ -393,54 +415,35 @@ function extractSizeCandidate(tokens: string[]): { d: string; l: string } | null
   return null;
 }
 
-function lookupStandardWithAnalogs(stdPhrase: string): string[] {
+function lookupExactStandardVariants(stdPhrase: string): string[] {
   const norm = stdPhrase.trim().toLowerCase().replace(/\s+/g, " ");
   const variants = new Set<string>([norm]);
   try {
     const db = getDb();
     const rows = db
       .prepare(
-        `SELECT code, analog_codes AS analogCodes
+        `SELECT code
          FROM standards
          WHERE LOWER(code) = ?
             OR LOWER(code) LIKE ?
-            OR LOWER(analog_codes) LIKE ?
-         LIMIT 20`
+         LIMIT 12`
       )
-      .all(norm, `${norm}-%`, `%${norm}%`) as Array<{
-      code: string;
-      analogCodes: string | null;
-    }>;
+      .all(norm, `${norm}-%`) as Array<{ code: string }>;
 
     for (const r of rows) {
       const codeNorm = r.code.trim().toLowerCase().replace(/\s+/g, " ");
-      // Префиксная защита: "din 93" не должен подтягивать "din 933" или "din 934"
-      if (codeNorm === norm || codeNorm.startsWith(`${norm}-`) || codeNorm.startsWith(`${norm} `)) {
+      if (
+        codeNorm === norm ||
+        codeNorm.startsWith(`${norm}-`) ||
+        codeNorm.startsWith(`${norm} `)
+      ) {
         variants.add(codeNorm);
-      }
-      if (r.analogCodes) {
-        try {
-          const parsed = JSON.parse(r.analogCodes);
-          if (Array.isArray(parsed)) {
-            for (const a of parsed) {
-              if (typeof a === "string" && a.trim().length > 0) {
-                const an = a.trim().toLowerCase().replace(/\s+/g, " ");
-                if (codeNorm === norm || codeNorm.startsWith(`${norm}-`) || an === norm || an.startsWith(`${norm}-`)) {
-                  variants.add(an);
-                  variants.add(codeNorm);
-                }
-              }
-            }
-          }
-        } catch {
-          // ignore invalid json
-        }
       }
     }
   } catch {
     // ignore lookup error
   }
-  return Array.from(variants).slice(0, 8);
+  return Array.from(variants).slice(0, 6);
 }
 
 /**
@@ -458,6 +461,16 @@ function extractStandardPhrase(raw: string): string | null {
   return m ? m[0].replace(/\s+/g, " ").trim() : null;
 }
 
+export type CatalogSortBy = "size_asc" | "stock_first" | "price_asc";
+
+export interface FilterSuggestionsDTO {
+  standards: string[];
+  lengths: number[];
+  materials: string[];
+  coatings: string[];
+  strengthClasses: string[];
+}
+
 export interface SearchProductsParams {
   q?: string;
   categorySlug?: string;
@@ -466,6 +479,8 @@ export interface SearchProductsParams {
   lengthMax?: number;
   exactLengthMm?: number;
   highStrengthOnly?: boolean;
+  onlyLocalStock?: boolean;
+  sortBy?: CatalogSortBy;
   strengthClass?: string;
   standardQuery?: string;
   subtypeTokens?: string[];
@@ -514,6 +529,12 @@ function buildSearchWhereClause(
     where.push("p.is_high_strength = 1");
   }
 
+  if (params.onlyLocalStock) {
+    where.push(
+      "EXISTS (SELECT 1 FROM warehouse_stock ws WHERE ws.product_id = p.id AND ws.qty_available > 0)"
+    );
+  }
+
   if (params.strengthClass && params.strengthClass !== "all") {
     const normSc = params.strengthClass.trim().replace(",", ".");
     // Для гаек (класс прочности 8/10/12) при выборе 8.8/10.9/12.9 также учитываем соответствующий класс гайки
@@ -538,20 +559,27 @@ function buildSearchWhereClause(
   }
 
   if (params.standardQuery && params.standardQuery.trim().length > 0) {
-    const stdTokens = params.standardQuery
+    const cleanStd = params.standardQuery
       .trim()
       .toLowerCase()
-      .replace(/^(din|iso|гост)(\d)/gi, "$1 $2")
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 5);
-
-    for (const tok of stdTokens) {
+      .replace(/\b(din|iso|гост)(\d)/gi, "$1 $2")
+      .replace(/\s+/g, " ");
+    const exactStdMatch = /^(?:din|iso|гост(?:\s*р)?)\s+\d[\d.-]*/i.exec(cleanStd);
+    if (exactStdMatch) {
+      const phrase = exactStdMatch[0].toLowerCase();
       where.push(
-        "(p.search_text LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(COALESCE(s.code, '')) LIKE ?)"
+        "(LOWER(COALESCE(s.code, '')) = ? OR LOWER(COALESCE(s.code, '')) LIKE ? OR (' ' || LOWER(p.name) || ' ') LIKE ? OR (' ' || LOWER(p.name) || ' ') LIKE ?)"
       );
-      const pat = `%${tok}%`;
-      args.push(pat, pat, pat);
+      args.push(phrase, `${phrase}-%`, `% ${phrase} %`, `% ${phrase}-%`);
+    } else {
+      const stdTokens = cleanStd.split(/\s+/).filter(Boolean).slice(0, 5);
+      for (const tok of stdTokens) {
+        where.push(
+          "(LOWER(p.name) LIKE ? OR LOWER(COALESCE(s.code, '')) LIKE ?)"
+        );
+        const pat = `%${tok}%`;
+        args.push(pat, pat);
+      }
     }
   }
 
@@ -593,7 +621,7 @@ function buildSearchWhereClause(
     const tokens = normalizeSearchQuery(params.q);
     const db = getDb();
     const ftsQuery = isProductsFtsReady(db)
-      ? buildFtsMatchQuery(tokens, lookupStandardWithAnalogs, expandTokenSynonyms)
+      ? buildFtsMatchQuery(tokens, lookupExactStandardVariants, expandTokenSynonyms)
       : null;
 
     if (ftsQuery) {
@@ -604,15 +632,14 @@ function buildSearchWhereClause(
     } else {
       for (let i = 0; i < tokens.length; i++) {
         const token = tokens[i];
-        // Пара "DIN / ISO / ГОСТ <номер>" обрабатывается с границей токена и обратными аналогами,
-        // чтобы DIN 1 / DIN 93 / DIN 97 не цепляли DIN 125 / DIN 933 / DIN 975
+        // Пара "DIN / ISO / ГОСТ <номер>" ищет строго запрошенный стандарт без смешивания DIN и ГОСТ (#13)
         if (
           (token === "din" || token === "iso" || token === "гост") &&
           i + 1 < tokens.length &&
           /^\d[\d.-]*$/.test(tokens[i + 1])
         ) {
           const stdPhrase = `${token} ${tokens[i + 1]}`;
-          const stdVariants = lookupStandardWithAnalogs(stdPhrase);
+          const stdVariants = lookupExactStandardVariants(stdPhrase);
           const stdOrParts: string[] = [];
           for (const v of stdVariants) {
             stdOrParts.push(
@@ -739,13 +766,34 @@ export function searchPublicProductsAdvanced(
     }
   }
 
-  // Приоритет своего склада (lomonosovQty > 0), затем наличие у поставщиков и высокопрочность
-  orderParts.push(
-    "CASE WHEN lomonosovQty > 0 THEN 0 ELSE 1 END ASC",
-    "p.benchmark_in_stock DESC",
-    "p.is_high_strength DESC",
-    "p.id ASC"
-  );
+  const sortMode: CatalogSortBy = params.sortBy ?? "size_asc";
+  if (sortMode === "stock_first") {
+    orderParts.push(
+      "CASE WHEN lomonosovQty > 0 THEN 0 ELSE 1 END ASC",
+      "CASE WHEN p.diameter_mm IS NOT NULL THEN 0 ELSE 1 END ASC",
+      "p.diameter_mm ASC",
+      "COALESCE(p.length_mm, 0) ASC",
+      "COALESCE(s.code, '') ASC",
+      "p.price_per_piece_rub ASC"
+    );
+  } else if (sortMode === "price_asc") {
+    orderParts.push(
+      "CASE WHEN p.price_per_piece_rub > 0 THEN p.price_per_piece_rub ELSE p.price_per_pack_rub / MAX(1, COALESCE(p.pack_pieces, 1)) END ASC",
+      "CASE WHEN p.diameter_mm IS NOT NULL THEN 0 ELSE 1 END ASC",
+      "p.diameter_mm ASC",
+      "COALESCE(p.length_mm, 0) ASC"
+    );
+  } else {
+    // Естественная сортировка от меньшего размера к большему (#14): М6х8 -> М6х10 -> М6х12...
+    orderParts.push(
+      "CASE WHEN p.diameter_mm IS NOT NULL THEN 0 ELSE 1 END ASC",
+      "p.diameter_mm ASC",
+      "COALESCE(p.length_mm, 0) ASC",
+      "COALESCE(s.code, '') ASC",
+      "CASE WHEN lomonosovQty > 0 THEN 0 ELSE 1 END ASC",
+      "p.price_per_piece_rub ASC"
+    );
+  }
   const orderBySql = orderParts.join(", ");
 
   const sql = `
@@ -760,9 +808,71 @@ export function searchPublicProductsAdvanced(
   return rows.map(mapProductRow);
 }
 
+function extractConstructiveSubtype(name: string): string {
+  const l = name.toLowerCase().trim();
+  const prefixes = [
+    "болт мебельный",
+    "болт откидной",
+    "болт с фланцем",
+    "болт высокопрочный",
+    "рым-болт",
+    "рым-гайка",
+    "гайка-заклепка",
+    "гайка корончатая",
+    "гайка самоконтрящаяся",
+    "гайка низкая",
+    "гайка соединительная",
+    "гайка колпачковая",
+    "гайка с фланцем",
+    "гайка-барашек",
+    "шайба пружинная",
+    "шайба увеличенная",
+    "шайба усиленная",
+    "шайба стопорная",
+    "шайба контактная",
+    "кольцо стопорное",
+    "шайба плоская",
+    "винт установочный",
+    "сантехшпилька",
+    "анкер регулируемый",
+    "анкер забивной",
+    "анкер клиновой",
+    "анкер с гайкой",
+    "анкер с кольцом",
+    "анкер с крюком",
+    "анкер потолочный",
+    "анкер рамный",
+    "анкер двухраспорный",
+    "дюбель-гвоздь",
+    "дюбель рамный",
+    "заклепка вытяжная",
+    "уголок крепежный",
+    "пластина крепежная",
+    "опора бруса",
+    "скоба такелажная",
+    "блок такелажный",
+  ];
+  for (const p of prefixes) {
+    if (l.startsWith(p)) return p;
+  }
+  return l.split(/\s+/)[0] || "";
+}
+
+function detectFinishBucket(dto: PublicProductDTO): string {
+  const n = dto.name.toLowerCase();
+  if (/\ba4(?:-|\b)|а4(?:-|\b)/.test(n)) return "a4";
+  if (/\ba2(?:-|\b)|а2(?:-|\b)|нерж/.test(n) || (dto.material || "").toLowerCase().includes("нерж")) return "a2";
+  if (/латун/.test(n) || (dto.material || "").toLowerCase().includes("латун")) return "brass";
+  if (/\bhdg\b|горяч/.test(n) || (dto.coating || "").toLowerCase().includes("горяч")) return "hdg";
+  if (/\byzn\b|желт/.test(n) || (dto.coating || "").toLowerCase().includes("желт")) return "yzn";
+  if (/\bzn\b|цинк/.test(n) || (dto.coating || "").toLowerCase().includes("цинк")) return "zn";
+  if (/(?:^|\s)окс(?:\s|$)|оксид|фосф/.test(n)) return "ox";
+  return "st";
+}
+
 /**
- * Подбор применимых аналогов по стандартам DIN <-> ГОСТ <-> ISO
- * или альтернативных вариантов (покрытие/прочность) того же размера.
+ * Подбор инженерно применимых аналогов по стандартам DIN <-> ГОСТ <-> ISO (#19)
+ * с обязательной проверкой совместимости конструктива, материала, прочности и размера.
  */
 export function findProductAnalogs(sku: string, limit = 8): PublicProductDTO[] {
   const db = getDb();
@@ -773,6 +883,10 @@ export function findProductAnalogs(sku: string, limit = 8): PublicProductDTO[] {
   if (!target) return [];
 
   const dto = mapProductRow(target);
+  const targetSubtype = extractConstructiveSubtype(dto.name);
+  const targetBucket = detectFinishBucket(dto);
+  const targetStdNorm = (dto.standardCode || "").trim().toUpperCase();
+
   const whereParts: string[] = [
     "p.is_active = 1",
     "p.is_frozen = 0",
@@ -781,48 +895,207 @@ export function findProductAnalogs(sku: string, limit = 8): PublicProductDTO[] {
   ];
   const args: unknown[] = [sku];
 
-  // Фильтруем строго внутри той же категории изделия (чтобы к Болту не подмешивались Винты и Заклёпки)
   if (target.categorySlug) {
     whereParts.push("c.slug = ?");
     args.push(target.categorySlug);
   }
 
-  // Фильтр по точному совпадению размера, если размер известен
   if (dto.diameter && dto.lengthMm) {
-    whereParts.push("UPPER(p.diameter) = UPPER(?)");
-    whereParts.push("p.length_mm = ?");
-    args.push(dto.diameter, dto.lengthMm);
+    const cleanDia = dto.diameter.trim().replace(/^[MМ]/i, "");
+    whereParts.push("(UPPER(p.diameter) = UPPER(?) OR UPPER(p.diameter) = UPPER(?))");
+    whereParts.push("ABS(p.length_mm - ?) < 0.05");
+    args.push(`M${cleanDia}`, cleanDia, dto.lengthMm);
   } else if (dto.diameter) {
-    whereParts.push("UPPER(p.diameter) = UPPER(?)");
-    args.push(dto.diameter);
+    const cleanDia = dto.diameter.trim().replace(/^[MМ]/i, "");
+    whereParts.push("(UPPER(p.diameter) = UPPER(?) OR UPPER(p.diameter) = UPPER(?))");
+    args.push(`M${cleanDia}`, cleanDia);
   }
 
-  // Приоритет: сначала стандарты-аналоги, затем та же категория
-  if (dto.analogCodes.length > 0) {
-    const placeholders = dto.analogCodes.map(() => "LOWER(s.code) LIKE ?").join(" OR ");
-    const analogArgs = dto.analogCodes.map((a) => `%${a.toLowerCase()}%`);
-    const sqlAnalogs = `
-      ${BASE_SELECT}
-      WHERE ${whereParts.join(" AND ")} AND (${placeholders})
-      ORDER BY p.price_per_piece_rub ASC
-      LIMIT ?
-    `;
-    const exactAnalogs = db
-      .prepare(sqlAnalogs)
-      .all(...args, ...analogArgs, limit) as RawProductRow[];
-    if (exactAnalogs.length > 0) {
-      return exactAnalogs.map(mapProductRow);
+  const candidateRows = db
+    .prepare(
+      `${BASE_SELECT}
+       WHERE ${whereParts.join(" AND ")}
+       LIMIT 160`
+    )
+    .all(...args) as RawProductRow[];
+
+  const analogNorms = dto.analogCodes.map((a) => a.trim().toUpperCase());
+
+  const scored: Array<{ item: PublicProductDTO; score: number }> = [];
+  for (const row of candidateRows) {
+    const cand = mapProductRow(row);
+    const candSubtype = extractConstructiveSubtype(cand.name);
+
+    // Запрет подмешивания несовместимого конструктива (мебельный болт != обычный болт, установочный винт != винт с головкой)
+    const isCompatibleHexBolt =
+      (targetSubtype === "болт" || targetSubtype === "болт высокопрочный") &&
+      (candSubtype === "болт" || candSubtype === "болт высокопрочный");
+    if (candSubtype !== targetSubtype && !isCompatibleHexBolt) {
+      continue;
+    }
+
+    const candStd = (cand.standardCode || "").trim().toUpperCase();
+    const isListedAnalogStd =
+      candStd.length > 0 &&
+      analogNorms.some(
+        (an) =>
+          candStd === an ||
+          candStd.startsWith(`${an}-`) ||
+          an.startsWith(`${candStd}-`)
+      );
+
+    // Если у позиции заданы стандарты-аналоги, не показываем случайные чужие стандарты (например потайной винт DIN 965 к цилиндрическому DIN 912)
+    const isSameStdAltFinish = targetStdNorm.length > 0 && candStd === targetStdNorm;
+    if (analogNorms.length > 0 && !isListedAnalogStd && !isSameStdAltFinish) {
+      continue;
+    }
+
+    let score = 0;
+    if (isListedAnalogStd) score += 100;
+    else if (isSameStdAltFinish) score += 30;
+
+    const candBucket = detectFinishBucket(cand);
+    const targetIsStainless = targetBucket === "a2" || targetBucket === "a4";
+    const candIsStainless = candBucket === "a2" || candBucket === "a4";
+
+    if (candBucket === targetBucket) {
+      score += 55;
+    } else if (targetIsStainless && candIsStainless) {
+      score += 35;
+    } else if (targetIsStainless !== candIsStainless || (targetBucket === "brass") !== (candBucket === "brass")) {
+      // Нержавейку/латунь не подменяем черной сталью без крайней нужды
+      score -= 45;
+    }
+
+    if (dto.strengthClass && cand.strengthClass) {
+      const scA = dto.strengthClass.replace(",", ".");
+      const scB = cand.strengthClass.replace(",", ".");
+      if (scA === scB) score += 35;
+      else if (dto.isHighStrength && !cand.isHighStrength) score -= 35;
+    } else if (dto.isHighStrength === cand.isHighStrength) {
+      score += 15;
+    }
+
+    if (cand.lomonosovQty > 0) score += 12;
+    else if (cand.remoteInStock) score += 4;
+
+    if (score > 0) {
+      scored.push({ item: cand, score });
     }
   }
 
-  const sqlFallback = `
-    ${BASE_SELECT}
-    WHERE ${whereParts.join(" AND ")}
-    ORDER BY p.price_per_piece_rub ASC
-    LIMIT ?
-  `;
-  const rows = db.prepare(sqlFallback).all(...args, limit) as RawProductRow[];
-  return rows.map(mapProductRow);
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.item.pricePerPieceRub - b.item.pricePerPieceRub;
+  });
+
+  return scored.slice(0, limit).map((s) => s.item);
+}
+
+/**
+ * Возвращает живые автоподсказки для полей ручного ввода фильтров («Свой...») (#12).
+ */
+export function getFilterSuggestions(
+  params: SearchProductsParams
+): FilterSuggestionsDTO {
+  const db = getDb();
+  const baseWhere: string[] = [
+    "p.is_active = 1",
+    "p.is_frozen = 0",
+    "p.price_per_pack_rub > 0",
+  ];
+  const args: unknown[] = [];
+
+  if (params.categorySlug && params.categorySlug !== "all") {
+    baseWhere.push("c.slug = ?");
+    args.push(params.categorySlug);
+  }
+  if (params.onlyLocalStock) {
+    baseWhere.push(
+      "EXISTS (SELECT 1 FROM warehouse_stock ws WHERE ws.product_id = p.id AND ws.qty_available > 0)"
+    );
+  }
+  const whereSql = baseWhere.join(" AND ");
+
+  const stdRows = db
+    .prepare(
+      `SELECT s.code, COUNT(p.id) AS cnt
+       FROM products p
+       LEFT JOIN categories c ON c.id = p.category_id
+       JOIN standards s ON s.id = p.standard_id
+       WHERE ${whereSql} AND s.code IS NOT NULL AND TRIM(s.code) != ''
+       GROUP BY s.code
+       ORDER BY cnt DESC
+       LIMIT 40`
+    )
+    .all(...args) as Array<{ code: string; cnt: number }>;
+
+  const lenArgs = [...args];
+  let lenWhere = whereSql;
+  if (params.diameter && params.diameter !== "all") {
+    const cleanDia = params.diameter.trim().replace(/^[MМ]/i, "");
+    lenWhere += " AND (UPPER(p.diameter) = UPPER(?) OR UPPER(p.diameter) = UPPER(?))";
+    lenArgs.push(`M${cleanDia}`, cleanDia);
+  }
+  const lenRows = db
+    .prepare(
+      `SELECT DISTINCT p.length_mm AS len
+       FROM products p
+       LEFT JOIN categories c ON c.id = p.category_id
+       WHERE ${lenWhere} AND p.length_mm IS NOT NULL AND p.length_mm > 0
+       ORDER BY p.length_mm ASC
+       LIMIT 60`
+    )
+    .all(...lenArgs) as Array<{ len: number }>;
+
+  const scRows = db
+    .prepare(
+      `SELECT DISTINCT TRIM(p.strength_class) AS sc
+       FROM products p
+       LEFT JOIN categories c ON c.id = p.category_id
+       WHERE ${whereSql} AND p.strength_class IS NOT NULL AND TRIM(p.strength_class) != ''
+       LIMIT 25`
+    )
+    .all(...args) as Array<{ sc: string }>;
+
+  return {
+    standards: stdRows.map((r) => r.code),
+    lengths: lenRows.map((r) => r.len),
+    materials: [
+      "Сталь",
+      "A2 (нерж. AISI 304)",
+      "A4 (кислот. AISI 316)",
+      "Латунь",
+      "40Х",
+      "09Г2С",
+      "Алюминий",
+      "Медь",
+      "Полиамид",
+    ],
+    coatings: [
+      "Цинк (Zn)",
+      "Горячий цинк (HDG)",
+      "Желтый цинк (YZN)",
+      "Цинк-ламель (flZn)",
+      "Оксидированный (Окс)",
+      "Фосфатированный (Фосф)",
+      "Кровельный RAL",
+      "Без покрытия (St)",
+    ],
+    strengthClasses: Array.from(
+      new Set([
+        ...scRows.map((r) => r.sc),
+        "4.8",
+        "5.8",
+        "8.8",
+        "10.9",
+        "12.9",
+        "A2-70",
+        "A4-80",
+        "200HV",
+      ])
+    ).slice(0, 24),
+  };
 }
 
 export interface MatrixStandardOption {

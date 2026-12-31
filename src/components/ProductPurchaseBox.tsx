@@ -10,21 +10,57 @@ import {
 } from "@/lib/analytics/ym";
 import type { PublicProductDTO } from "@/lib/db/public-queries";
 
-const PALLET_STORAGE_KEY = "elar_pallet_v1";
+const ORDER_STORAGE_KEY = "elar_order_pieces_v2";
+const LEGACY_PALLET_KEY = "elar_pallet_v1";
 const MIN_ORDER_RUB = 30000;
 
 interface StoredCartItem {
   product: PublicProductDTO;
-  packs: number;
+  pieces: number;
+}
+
+function getPiecePrice(p: PublicProductDTO): number {
+  return p.pricePerPieceRub > 0
+    ? p.pricePerPieceRub
+    : p.pricePerPackRub / Math.max(1, p.packPieces || 1);
+}
+
+function getPieceWeightKg(p: PublicProductDTO): number {
+  if (p.pieceWeightKg > 0) return p.pieceWeightKg;
+  if (p.weightPer1000Kg > 0) return p.weightPer1000Kg / 1000;
+  if (p.packWeightKg > 0) return p.packWeightKg / Math.max(1, p.packPieces || 1);
+  return 0;
 }
 
 function readStoredCart(): Record<string, StoredCartItem> {
   if (typeof window === "undefined") return {};
   try {
-    const raw = window.localStorage.getItem(PALLET_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, StoredCartItem>;
-    return parsed && typeof parsed === "object" ? parsed : {};
+    const raw = window.localStorage.getItem(ORDER_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, StoredCartItem>;
+      if (parsed && typeof parsed === "object") return parsed;
+    }
+    const legacyRaw = window.localStorage.getItem(LEGACY_PALLET_KEY);
+    if (legacyRaw) {
+      const legacy = JSON.parse(legacyRaw) as Record<
+        string,
+        { product: PublicProductDTO; packs?: number; pieces?: number }
+      >;
+      if (legacy && typeof legacy === "object") {
+        const migrated: Record<string, StoredCartItem> = {};
+        for (const [k, v] of Object.entries(legacy)) {
+          if (!v?.product) continue;
+          const pcs =
+            typeof v.pieces === "number" && v.pieces > 0
+              ? v.pieces
+              : Math.max(1, (v.packs ?? 1) * Math.max(1, v.product.packPieces || 1));
+          migrated[k] = { product: v.product, pieces: pcs };
+        }
+        window.localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify(migrated));
+        return migrated;
+      }
+    }
+    return {};
   } catch {
     return {};
   }
@@ -33,7 +69,7 @@ function readStoredCart(): Record<string, StoredCartItem> {
 function writeStoredCart(cart: Record<string, StoredCartItem>): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(PALLET_STORAGE_KEY, JSON.stringify(cart));
+    window.localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify(cart));
   } catch {
     // ignore storage quota errors
   }
@@ -51,11 +87,15 @@ export default function ProductPurchaseBox({
 }: {
   product: PublicProductDTO;
 }) {
-  const minPacksForOrder = Math.max(
+  const piecePrice = getPiecePrice(product);
+  const pieceWeightKg = getPieceWeightKg(product);
+  const defaultPieces = piecePrice >= 100 ? 10 : piecePrice >= 15 ? 50 : 100;
+  const minPiecesForOrder = Math.max(
     1,
-    Math.ceil(MIN_ORDER_RUB / Math.max(1, product.pricePerPackRub))
+    Math.ceil(MIN_ORDER_RUB / Math.max(0.01, piecePrice))
   );
-  const [packs, setPacks] = useState<number>(1);
+
+  const [pieces, setPieces] = useState<number>(defaultPieces);
   const [cart, setCart] = useState<Record<string, StoredCartItem>>({});
   const [addedToast, setAddedToast] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -64,10 +104,6 @@ export default function ProductPurchaseBox({
     const rafId = window.requestAnimationFrame(() => {
       setCart(readStoredCart());
     });
-    const piecePrice =
-      product.pricePerPieceRub > 0
-        ? product.pricePerPieceRub
-        : product.pricePerPackRub / Math.max(1, product.packPieces || 1);
     pushEcomDetail({
       id: product.sku,
       name: product.name,
@@ -76,42 +112,39 @@ export default function ProductPurchaseBox({
       variant: product.standardCode || undefined,
     });
     return () => window.cancelAnimationFrame(rafId);
-  }, [product]);
+  }, [product, piecePrice]);
 
   const cartSummary = useMemo(() => {
     const items = Object.values(cart);
     let totalRub = 0;
     let totalWeightKg = 0;
-    let totalPacks = 0;
+    let totalPieces = 0;
     for (const item of items) {
-      totalRub += item.product.pricePerPackRub * item.packs;
-      totalWeightKg += item.product.packWeightKg * item.packs;
-      totalPacks += item.packs;
+      totalRub += getPiecePrice(item.product) * item.pieces;
+      totalWeightKg += getPieceWeightKg(item.product) * item.pieces;
+      totalPieces += item.pieces;
     }
     return {
       items,
       totalRub,
       totalWeightKg,
-      totalPacks,
+      totalPieces,
       isReady: totalRub >= MIN_ORDER_RUB,
       missingRub: Math.max(0, MIN_ORDER_RUB - totalRub),
     };
   }, [cart]);
 
-  const lineRub = product.pricePerPackRub * packs;
-  const linePieces = product.packPieces * packs;
-  const lineWeightKg = product.packWeightKg * packs;
+  const lineRub = piecePrice * pieces;
+  const lineWeightKg = pieceWeightKg * pieces;
 
-  function handleAddToPallet(openCheckoutAfter = false) {
-    const safePacks = Math.max(1, Math.floor(packs || 1));
+  function handleAddToOrder(openCheckoutAfter = false) {
+    const safePieces = Math.max(1, Math.floor(pieces || 1));
     const current = readStoredCart();
     const existing = current[product.sku];
 
-    // Если пользователь уже нажал «+ В паллету» и теперь жмёт «Запросить счет по ИНН»,
-    // не удваиваем количество товара — сразу открываем оформление с текущей паллетой.
-    if (openCheckoutAfter && existing && existing.packs > 0) {
+    if (openCheckoutAfter && existing && existing.pieces > 0) {
       const currentTotal = Object.values(current).reduce(
-        (acc, it) => acc + it.product.pricePerPackRub * it.packs,
+        (acc, it) => acc + getPiecePrice(it.product) * it.pieces,
         0
       );
       if (currentTotal >= MIN_ORDER_RUB) {
@@ -129,7 +162,7 @@ export default function ProductPurchaseBox({
       ...current,
       [product.sku]: {
         product,
-        packs: (existing?.packs ?? 0) + safePacks,
+        pieces: (existing?.pieces ?? 0) + safePieces,
       },
     };
     writeStoredCart(nextCart);
@@ -139,27 +172,24 @@ export default function ProductPurchaseBox({
 
     reachYmGoal("add_to_pallet", {
       sku: product.sku,
-      packs: safePacks,
-      sumRub: Math.round(product.pricePerPackRub * safePacks),
+      pieces: safePieces,
+      sumRub: Math.round(piecePrice * safePieces),
       source: "product_page",
     });
     pushEcomAdd(
       {
         id: product.sku,
         name: product.name,
-        price:
-          product.pricePerPieceRub > 0
-            ? product.pricePerPieceRub
-            : product.pricePerPackRub / Math.max(1, product.packPieces || 1),
+        price: piecePrice,
         category: product.categoryName || "Крепеж и метизы",
         variant: product.standardCode || undefined,
       },
-      safePacks * Math.max(1, product.packPieces || 1)
+      safePieces
     );
 
     if (openCheckoutAfter) {
       const nextTotal = Object.values(nextCart).reduce(
-        (acc, it) => acc + it.product.pricePerPackRub * it.packs,
+        (acc, it) => acc + getPiecePrice(it.product) * it.pieces,
         0
       );
       if (nextTotal >= MIN_ORDER_RUB) {
@@ -181,26 +211,28 @@ export default function ProductPurchaseBox({
               ЦЕНА ЗА 1 ШТУКУ (С НДС 22%)
             </div>
             <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-[#0f172a]">
-              {formatRub(product.pricePerPieceRub)} ₽{" "}
+              {formatRub(piecePrice)} ₽{" "}
               <span className="text-sm font-normal text-[#475569]">/ шт.</span>
             </div>
-            <div className="text-xs font-mono text-[#475569] mt-1 tabular-nums">
-              Заводская тара: {product.packPieces} шт. (
-              {formatRub(product.pricePerPackRub)} ₽)
-              {product.pricePerKgRub > 0
-                ? ` · ${product.pricePerKgRub.toFixed(0)} ₽/кг`
-                : ""}
-            </div>
+            {product.weightPer1000Kg > 0 && (
+              <div className="text-xs font-mono text-[#475569] mt-1 tabular-nums">
+                Вес 1 000 шт.: {product.weightPer1000Kg} кг
+                {product.pricePerKgRub > 0
+                  ? ` · Справочно: ${product.pricePerKgRub.toFixed(0)} ₽/кг`
+                  : ""}
+              </div>
+            )}
             <div className="flex flex-wrap gap-2 mt-2">
               {product.lomonosovQty > 0 && (
-                <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono text-xs">
-                  Склад Ломоносов:{" "}
+                <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono text-xs font-semibold">
+                  Склад Ломоносов / Петергоф:{" "}
                   {product.lomonosovQty.toLocaleString("ru-RU")} шт.
                 </span>
               )}
               {product.remoteInStock && (
                 <span className="px-2 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 font-mono text-xs">
-                  Удаленный склад: в наличии (1–3 дн.)
+                  Удалённый склад (1–2 дн.):{" "}
+                  {product.remoteStockLabel || "в наличии"}
                 </span>
               )}
             </div>
@@ -208,48 +240,61 @@ export default function ProductPurchaseBox({
 
           <div className="flex flex-col items-end gap-1.5">
             <label className="text-[11px] font-mono text-[#475569]">
-              Количество упаковок (мин. партия 30 000 ₽)
+              Количество, шт. (мин. сумма заказа 30 000 ₽)
             </label>
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setPacks((p) => Math.max(1, p - 1))}
+                onClick={() => setPieces((p) => Math.max(1, p - defaultPieces))}
                 className="w-8 h-9 rounded border border-slate-300 bg-white hover:bg-slate-100 font-mono font-bold text-sm"
-                aria-label="Уменьшить количество упаковок"
+                aria-label="Уменьшить количество штук"
               >
                 −
               </button>
               <input
                 type="number"
                 min={1}
-                max={99999}
-                value={packs}
+                max={50000000}
+                value={pieces}
                 onChange={(e) => {
                   const val = Number.parseInt(e.target.value, 10);
-                  setPacks(Number.isFinite(val) && val > 0 ? val : 1);
+                  setPieces(Number.isFinite(val) && val > 0 ? val : 1);
                 }}
-                className="w-20 h-9 rounded border border-slate-300 bg-white text-center font-mono text-sm font-semibold tabular-nums"
+                className="w-24 h-9 rounded border border-slate-300 bg-white text-center font-mono text-sm font-semibold tabular-nums"
               />
               <button
                 type="button"
-                onClick={() => setPacks((p) => p + 1)}
+                onClick={() => setPieces((p) => p + defaultPieces)}
                 className="w-8 h-9 rounded border border-slate-300 bg-white hover:bg-slate-100 font-mono font-bold text-sm"
-                aria-label="Увеличить количество упаковок"
+                aria-label="Увеличить количество штук"
               >
                 +
               </button>
-              {minPacksForOrder > 1 && packs !== minPacksForOrder && (
+            </div>
+            <div className="flex flex-wrap items-center gap-1 text-[11px] font-mono">
+              {[100, 500, 1000].map((step) => (
+                <button
+                  key={step}
+                  type="button"
+                  onClick={() => setPieces((p) => p + step)}
+                  className="px-2 py-0.5 rounded bg-white hover:bg-amber-50 border border-slate-200 text-slate-700"
+                >
+                  +{step} шт
+                </button>
+              ))}
+              {pieces !== minPiecesForOrder && (
                 <button
                   type="button"
-                  onClick={() => setPacks(minPacksForOrder)}
-                  className="px-2 h-9 rounded border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-mono text-[11px] font-semibold"
+                  onClick={() => setPieces(minPiecesForOrder)}
+                  className="px-2 py-0.5 rounded border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold"
                 >
-                  На 30 000 ₽ ({minPacksForOrder} уп.)
+                  На 30 000 ₽ ({minPiecesForOrder.toLocaleString("ru-RU")} шт.)
                 </button>
               )}
             </div>
             <div className="text-xs font-mono text-[#0f172a] tabular-nums">
-              Итого: <strong>{formatRub(lineRub)} ₽</strong> ({linePieces.toLocaleString("ru-RU")} шт.
+              Итого: <strong>{formatRub(lineRub)} ₽</strong> (
+              {pieces.toLocaleString("ru-RU")} шт.
               {lineWeightKg > 0 ? ` · ${lineWeightKg.toFixed(1)} кг` : ""})
             </div>
           </div>
@@ -258,36 +303,40 @@ export default function ProductPurchaseBox({
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200">
           <button
             type="button"
-            onClick={() => handleAddToPallet(true)}
+            onClick={() => handleAddToOrder(true)}
             className="px-4 py-2.5 rounded-lg bg-[#16a34a] hover:bg-emerald-700 text-white text-sm font-semibold transition-colors cursor-pointer"
           >
-            {(cart[product.sku]?.packs ?? 0) > 0 && cartSummary.isReady
+            {(cart[product.sku]?.pieces ?? 0) > 0 && cartSummary.isReady
               ? "Запросить счет по ИНН →"
               : lineRub + cartSummary.totalRub >= MIN_ORDER_RUB
                 ? "Запросить счет по ИНН →"
-                : "Добавить в паллету →"}
+                : "Добавить в заказ →"}
           </button>
 
           <button
             type="button"
-            onClick={() => handleAddToPallet(false)}
+            onClick={() => handleAddToOrder(false)}
             className="px-4 py-2.5 rounded-lg bg-[#0f172a] hover:bg-slate-800 text-white text-sm font-semibold transition-colors cursor-pointer"
           >
-            {addedToast ? "✓ Добавлено в паллету" : "+ В паллету"}
+            {addedToast ? "✓ Добавлено в Ваш заказ" : "+ В Ваш заказ"}
           </button>
 
           <Link
             href={`/?q=${encodeURIComponent(product.standardCode || product.sku)}`}
             className="px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-[#0f172a] text-sm font-medium transition-colors"
           >
-            Подобрать размеры в терминале →
+            Все размеры в каталоге →
           </Link>
         </div>
 
-        {cartSummary.totalPacks > 0 && (
+        <div className="text-[11px] text-[#475569] leading-relaxed">
+          Для заводских позиций с удалённого склада менеджер при выставлении счёта при необходимости согласует кратность стандартной коробки. Самовывоз со склада Ломоносов / Петергоф или доставка по СПб, Москве и всей РФ.
+        </div>
+
+        {cartSummary.totalPieces > 0 && (
           <div className="rounded-md bg-slate-900 text-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
             <div>
-              В паллете: <strong>{cartSummary.totalPacks} уп.</strong> на{" "}
+              Ваш заказ: <strong>{cartSummary.items.length} поз.</strong> ({cartSummary.totalPieces.toLocaleString("ru-RU")} шт.) на{" "}
               <strong className="text-amber-400">
                 {formatRub(cartSummary.totalRub)} ₽
               </strong>

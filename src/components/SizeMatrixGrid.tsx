@@ -11,17 +11,34 @@ interface SizeMatrixGridProps {
   categorySlug: string;
   highStrengthOnly: boolean;
   cartQuantities: Record<string, number>;
-  onAddPack: (product: PublicProductDTO, delta?: number) => void;
+  onAddPieces: (product: PublicProductDTO, deltaPieces?: number) => void;
   onSelectForAnalogs: (product: PublicProductDTO) => void;
 }
 
-type DisplayUnit = "pack" | "piece" | "kg";
+type DisplayUnit = "piece" | "kg";
+
+function getRecommendedStepPieces(p: PublicProductDTO): number {
+  const price =
+    p.pricePerPieceRub > 0
+      ? p.pricePerPieceRub
+      : p.pricePerPackRub / Math.max(1, p.packPieces || 1);
+  if (price >= 100) return 10;
+  if (price >= 15) return 50;
+  return 100;
+}
+
+function formatPieceRub(price: number): string {
+  if (price > 0 && price < 1) {
+    return `${price.toFixed(2).replace(".", ",")} ₽`;
+  }
+  return `${price.toFixed(2).replace(".", ",")} ₽`;
+}
 
 export default function SizeMatrixGrid({
   categorySlug,
   highStrengthOnly,
   cartQuantities,
-  onAddPack,
+  onAddPieces,
   onSelectForAnalogs,
 }: SizeMatrixGridProps) {
   const [standardCode, setStandardCode] = useState("all");
@@ -61,13 +78,10 @@ export default function SizeMatrixGrid({
   }, [categorySlug, standardCode, highStrengthOnly]);
 
   function formatCellPrice(p: PublicProductDTO): string {
-    if (displayUnit === "piece") {
-      return `${p.pricePerPieceRub.toFixed(2)} ₽`;
-    }
     if (displayUnit === "kg") {
       return p.pricePerKgRub > 0 ? `${p.pricePerKgRub.toFixed(0)} ₽` : "—";
     }
-    return `${p.pricePerPackRub.toFixed(0)} ₽`;
+    return formatPieceRub(p.pricePerPieceRub);
   }
 
   return (
@@ -82,7 +96,6 @@ export default function SizeMatrixGrid({
           <div className="inline-flex rounded-md bg-slate-100 p-0.5 text-xs font-mono">
             {(
               [
-                { id: "pack", label: "₽ / уп." },
                 { id: "piece", label: "₽ / шт." },
                 { id: "kg", label: "₽ / кг" },
               ] as const
@@ -185,7 +198,8 @@ export default function SizeMatrixGrid({
                       }
 
                       const primary = cellItems[0];
-                      const packsInCart = cellItems.reduce(
+                      const stepPcs = getRecommendedStepPieces(primary);
+                      const piecesInCart = cellItems.reduce(
                         (sum, item) => sum + (cartQuantities[item.sku] ?? 0),
                         0
                       );
@@ -200,15 +214,15 @@ export default function SizeMatrixGrid({
                             onClick={() => {
                               onSelectForAnalogs(primary);
                               if (cellItems.length === 1) {
-                                onAddPack(primary, 1);
+                                onAddPieces(primary, stepPcs);
                               } else {
                                 setSelectedCellProducts(cellItems);
                                 setSelectedCellLabel(`${dia} × ${len} мм`);
                               }
                             }}
-                            title={`${primary.name} (в 1 уп: ${primary.packPieces} шт / ${primary.packWeightKg} кг)`}
+                            title={`${primary.name} — ${formatPieceRub(primary.pricePerPieceRub)} / шт.`}
                             className={`w-full px-2 py-1.5 rounded transition-colors tabular-nums ${
-                              packsInCart > 0
+                              piecesInCart > 0
                                 ? "bg-amber-500 text-white font-bold shadow-sm"
                                 : "bg-blue-50 hover:bg-amber-100 text-[#0f172a] border border-blue-200 hover:border-amber-400"
                             }`}
@@ -217,11 +231,11 @@ export default function SizeMatrixGrid({
                               {formatCellPrice(primary)}
                             </div>
                             <div className="text-[9px] opacity-80 mt-0.5">
-                              {packsInCart > 0
-                                ? `${packsInCart} уп.`
+                              {piecesInCart > 0
+                                ? `${piecesInCart.toLocaleString("ru-RU")} шт.`
                                 : cellItems.length > 1
                                   ? `${cellItems.length} вар.`
-                                  : "+1 уп"}
+                                  : `+${stepPcs} шт`}
                             </div>
                           </button>
                         </td>
@@ -234,10 +248,10 @@ export default function SizeMatrixGrid({
           </div>
           <div className="px-3 py-2 bg-slate-50 border-t border-[#e2e8f0] text-[11px] text-[#475569] flex flex-wrap justify-between gap-2">
             <span>
-              Клик по ячейке с 1 вариантом добавляет +1 упаковку в «Паллету отгрузки».
+              Клик по ячейке с 1 вариантом добавляет позицию в «Ваш заказ» (количество в штуках можно изменить вручную).
             </span>
             <span className="font-mono">
-              Показано до 600 типоразмеров · Продажа кратно 1 уп.
+              Показано до 600 типоразмеров · Цены за 1 шт. с НДС 22%
             </span>
           </div>
         </div>
@@ -259,32 +273,40 @@ export default function SizeMatrixGrid({
             </button>
           </div>
           <div className="space-y-1.5">
-            {selectedCellProducts.map((item) => (
-              <div
-                key={item.sku}
-                className="flex flex-wrap items-center justify-between gap-2 p-2 rounded bg-[#f8fafc] border border-[#e2e8f0] text-xs"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="font-medium text-[#0f172a]">{item.name}</div>
-                  <div className="font-mono text-[11px] text-[#475569]">
-                    #{item.sku} · {item.packPieces} шт / {item.packWeightKg} кг
-                    {item.strengthClass ? ` · кл. ${item.strengthClass}` : ""}
+            {selectedCellProducts.map((item) => {
+              const step = getRecommendedStepPieces(item);
+              return (
+                <div
+                  key={item.sku}
+                  className="flex flex-wrap items-center justify-between gap-2 p-2 rounded bg-[#f8fafc] border border-[#e2e8f0] text-xs"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium text-[#0f172a]">{item.name}</div>
+                    <div className="font-mono text-[11px] text-[#475569]">
+                      #{item.sku}
+                      {item.strengthClass ? ` · кл. ${item.strengthClass}` : ""}
+                      {item.lomonosovQty > 0
+                        ? ` · Ломоносов/Петергоф: ${item.lomonosovQty.toLocaleString("ru-RU")} шт.`
+                        : item.remoteInStock
+                          ? ` · Удалённый склад: ${item.remoteStockLabel || "в наличии"}`
+                          : ""}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-mono font-bold tabular-nums">
+                      {formatPieceRub(item.pricePerPieceRub)} / шт.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onAddPieces(item, step)}
+                      className="px-2.5 py-1 rounded bg-[#d97706] hover:bg-[#b45309] text-white font-semibold"
+                    >
+                      +{step} шт.
+                    </button>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="font-mono font-bold tabular-nums">
-                    {item.pricePerPackRub.toFixed(2)} ₽/уп.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onAddPack(item, 1)}
-                    className="px-2.5 py-1 rounded bg-[#d97706] hover:bg-[#b45309] text-white font-semibold"
-                  >
-                    +1 уп.
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

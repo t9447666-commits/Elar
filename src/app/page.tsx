@@ -3,17 +3,19 @@ import CaliperTerminal from "@/components/CaliperTerminal";
 import {
   getAvailableDiameters,
   getCatalogStats,
+  getFilterSuggestions,
   getPublicCategories,
   searchPublicProductsAdvanced,
 } from "@/lib/db/public-queries";
 
 async function CatalogContent() {
-  const [stats, categories, initialProducts, initialDiameters] =
+  const [stats, categories, initialProducts, initialDiameters, initialSuggestions] =
     await Promise.all([
       Promise.resolve(getCatalogStats()),
       Promise.resolve(getPublicCategories()),
-      Promise.resolve(searchPublicProductsAdvanced({ limit: 30 })),
+      Promise.resolve(searchPublicProductsAdvanced({ limit: 40, sortBy: "size_asc" })),
       Promise.resolve(getAvailableDiameters({})),
+      Promise.resolve(getFilterSuggestions({})),
     ]);
 
   return (
@@ -22,6 +24,7 @@ async function CatalogContent() {
       categories={categories}
       initialStats={stats}
       initialDiameters={initialDiameters}
+      initialSuggestions={initialSuggestions}
     />
   );
 }

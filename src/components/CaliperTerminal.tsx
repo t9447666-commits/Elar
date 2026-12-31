@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import BulkSpecImporter from "./BulkSpecImporter";
 import CheckoutModal from "./CheckoutModal";
@@ -22,7 +22,9 @@ import {
   resolveContextFilterProfile,
 } from "@/lib/catalog/context-filters";
 import type {
+  CatalogSortBy,
   CatalogStatsDTO,
+  FilterSuggestionsDTO,
   PublicCategoryDTO,
   PublicProductDTO,
 } from "@/lib/db/public-queries";
@@ -32,22 +34,25 @@ interface CaliperTerminalProps {
   categories: PublicCategoryDTO[];
   initialStats: CatalogStatsDTO;
   initialDiameters?: string[];
+  initialSuggestions?: FilterSuggestionsDTO;
 }
 
 interface CartItem {
   product: PublicProductDTO;
-  packs: number;
+  pieces: number;
 }
 
+const ORDER_STORAGE_KEY = "elar_order_pieces_v2";
+const LEGACY_PALLET_KEY = "elar_pallet_v1";
 const MIN_ORDER_RUB = 30000;
 
 const QUICK_HINTS = [
-  "болт 12х50 8.8",
+  "болт 933 м6 8.8",
+  "болт гост 7798 м12",
   "шайба 12 DIN 125",
   "саморез 4,2х50 сверло",
-  "гайка м16",
+  "гайка м16 DIN 934",
   "шпилька м12 1000",
-  "нерж А2",
 ];
 
 function formatRub(val: number): string {
@@ -57,24 +62,135 @@ function formatRub(val: number): string {
   }).format(val);
 }
 
+function getEffectivePiecePrice(p: PublicProductDTO): number {
+  return p.pricePerPieceRub > 0
+    ? p.pricePerPieceRub
+    : p.pricePerPackRub / Math.max(1, p.packPieces || 1);
+}
+
+function getEffectivePieceWeightKg(p: PublicProductDTO): number {
+  if (p.pieceWeightKg > 0) return p.pieceWeightKg;
+  if (p.weightPer1000Kg > 0) return p.weightPer1000Kg / 1000;
+  if (p.packWeightKg > 0) return p.packWeightKg / Math.max(1, p.packPieces || 1);
+  return 0;
+}
+
+function getDefaultPieceStep(p: PublicProductDTO): number {
+  const price = getEffectivePiecePrice(p);
+  if (price >= 100) return 10;
+  if (price >= 15) return 50;
+  return 100;
+}
+
 const MATERIAL_FILTER_OPTIONS: Array<{
   id: string;
   label: string;
   tokens: string[];
 }> = [
   { id: "steel", label: "Сталь", tokens: ["сталь", "ст.", "углерод"] },
-  { id: "a2", label: "A2 (нерж.)", tokens: ["a2", "а2", "нерж", "12х18н10т"] },
-  { id: "a4", label: "A4 (кислот.)", tokens: ["a4", "а4", "кислот"] },
+  { id: "a2", label: "Нерж. А2", tokens: ["a2", "а2", "12х18н10т"] },
+  { id: "a4", label: "Нерж. А4", tokens: ["a4", "а4", "кислот"] },
   { id: "brass", label: "Латунь", tokens: ["латун", "л63"] },
   { id: "alu", label: "Алюминий", tokens: ["алюмин"] },
   { id: "pa", label: "Полиамид", tokens: ["полиамид", "нейлон", "па6"] },
 ];
+
+interface SuggestInputProps {
+  value: string;
+  onChange: (val: string) => void;
+  options: string[];
+  placeholder: string;
+  disabled?: boolean;
+  inputType?: "text" | "number";
+}
+
+function SuggestInput({
+  value,
+  onChange,
+  options,
+  placeholder,
+  disabled = false,
+  inputType = "text",
+}: SuggestInputProps) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    function handleOutside(e: MouseEvent) {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
+
+  const filtered = useMemo(() => {
+    const q = value.trim().toLowerCase();
+    if (!q) return options.slice(0, 12);
+    return options
+      .filter((opt) => opt.toLowerCase().includes(q))
+      .slice(0, 12);
+  }, [options, value]);
+
+  return (
+    <div ref={wrapRef} className="relative w-full">
+      <div className="relative flex items-center">
+        <input
+          type={inputType}
+          disabled={disabled}
+          value={value}
+          onFocus={() => setOpen(true)}
+          onChange={(e) => {
+            onChange(e.target.value);
+            setOpen(true);
+          }}
+          placeholder={placeholder}
+          className="w-full px-3 py-1.5 rounded-md text-[13px] font-mono bg-[#f8fafc] text-[#0f172a] placeholder-slate-400 border border-slate-300 focus:border-[#d97706] focus:bg-white focus:outline-none disabled:opacity-40 pr-7"
+        />
+        {value && !disabled && (
+          <button
+            type="button"
+            onClick={() => {
+              onChange("");
+              setOpen(false);
+            }}
+            aria-label="Очистить поле"
+            className="absolute right-2 text-xs text-slate-400 hover:text-slate-700"
+          >
+            ✕
+          </button>
+        )}
+      </div>
+
+      {open && !disabled && filtered.length > 0 && (
+        <div className="absolute left-0 right-0 top-full mt-1 z-30 max-h-48 overflow-y-auto rounded-md bg-white border border-slate-300 shadow-lg py-1">
+          {filtered.map((opt) => (
+            <button
+              key={opt}
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onChange(opt);
+                setOpen(false);
+              }}
+              className="w-full text-left px-3 py-1.5 text-[13px] font-mono text-[#0f172a] hover:bg-amber-50 hover:text-amber-900 transition-colors"
+            >
+              {opt}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function CaliperTerminal({
   initialProducts,
   categories,
   initialStats,
   initialDiameters,
+  initialSuggestions,
 }: CaliperTerminalProps) {
   const [query, setQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
@@ -93,6 +209,8 @@ export default function CaliperTerminal({
   const [selectedFinishId, setSelectedFinishId] = useState<string | null>(null);
   const [customCoating, setCustomCoating] = useState("");
   const [highStrengthOnly, setHighStrengthOnly] = useState(false);
+  const [onlyLocalStock, setOnlyLocalStock] = useState(false);
+  const [sortBy, setSortBy] = useState<CatalogSortBy>("size_asc");
 
   const contextProfile = useMemo(
     () => resolveContextFilterProfile(selectedCategory, query),
@@ -105,6 +223,29 @@ export default function CaliperTerminal({
     initialDiameters && initialDiameters.length > 0
       ? ["all", ...initialDiameters]
       : null
+  );
+  const [suggestions, setSuggestions] = useState<FilterSuggestionsDTO>(
+    initialSuggestions ?? {
+      standards: [],
+      lengths: [],
+      materials: [
+        "Сталь",
+        "A2 (нерж. AISI 304)",
+        "A4 (кислот. AISI 316)",
+        "Латунь",
+        "40Х",
+        "09Г2С",
+      ],
+      coatings: [
+        "Цинк (Zn)",
+        "Горячий цинк (HDG)",
+        "Желтый цинк (YZN)",
+        "Цинк-ламель (flZn)",
+        "Оксидированный (Окс)",
+        "Без покрытия (St)",
+      ],
+      strengthClasses: ["4.8", "5.8", "8.8", "10.9", "12.9", "A2-70", "A4-80"],
+    }
   );
   const [stats, setStats] = useState<CatalogStatsDTO>(initialStats);
   const [loading, setLoading] = useState(false);
@@ -122,11 +263,38 @@ export default function CaliperTerminal({
   useEffect(() => {
     const rafId = window.requestAnimationFrame(() => {
       try {
-        const raw = window.localStorage.getItem("elar_pallet_v1");
+        const raw = window.localStorage.getItem(ORDER_STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw) as Record<string, CartItem>;
           if (parsed && typeof parsed === "object") {
             setCart(parsed);
+          }
+        } else {
+          const legacyRaw = window.localStorage.getItem(LEGACY_PALLET_KEY);
+          if (legacyRaw) {
+            const legacy = JSON.parse(legacyRaw) as Record<
+              string,
+              { product: PublicProductDTO; packs?: number; pieces?: number }
+            >;
+            if (legacy && typeof legacy === "object") {
+              const migrated: Record<string, CartItem> = {};
+              for (const [k, v] of Object.entries(legacy)) {
+                if (!v?.product) continue;
+                const pcs =
+                  typeof v.pieces === "number" && v.pieces > 0
+                    ? v.pieces
+                    : Math.max(
+                        1,
+                        (v.packs ?? 1) * Math.max(1, v.product.packPieces || 1)
+                      );
+                migrated[k] = { product: v.product, pieces: pcs };
+              }
+              setCart(migrated);
+              window.localStorage.setItem(
+                ORDER_STORAGE_KEY,
+                JSON.stringify(migrated)
+              );
+            }
           }
         }
         const sp = new URLSearchParams(window.location.search);
@@ -147,30 +315,37 @@ export default function CaliperTerminal({
   useEffect(() => {
     if (!cartHydrated) return;
     try {
-      window.localStorage.setItem("elar_pallet_v1", JSON.stringify(cart));
+      window.localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify(cart));
     } catch {
       // ignore storage errors
     }
   }, [cart, cartHydrated]);
+
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const [expandedAnalogSku, setExpandedAnalogSku] = useState<string | null>(null);
   const [maxCopiedToast, setMaxCopiedToast] = useState(false);
-  const [selectedPackMap, setSelectedPackMap] = useState<Record<string, number>>({});
   const [tgLoading, setTgLoading] = useState(false);
 
   const activeFiltersCount =
     (selectedCategory !== "all" ? 1 : 0) +
+    (onlyLocalStock ? 1 : 0) +
     (selectedDiameter !== "all" || customDiameter.trim().length > 0 ? 1 : 0) +
     (selectedLengthId !== "all" || exactLengthInput.trim().length > 0 ? 1 : 0) +
     (customStandard.trim().length > 0 || selectedSubtypeId !== null ? 1 : 0) +
     (selectedMaterialId !== null || customMaterial.trim().length > 0 ? 1 : 0) +
     (selectedFinishId !== null || customCoating.trim().length > 0 ? 1 : 0) +
-    (selectedStrengthClass !== "all" || customStrength.trim().length > 0 || highStrengthOnly ? 1 : 0);
+    (selectedStrengthClass !== "all" ||
+    customStrength.trim().length > 0 ||
+    highStrengthOnly
+      ? 1
+      : 0);
 
   const hasFilters =
     query.trim().length > 0 ||
     selectedCategory !== "all" ||
+    onlyLocalStock ||
+    sortBy !== "size_asc" ||
     selectedDiameter !== "all" ||
     customDiameter.trim().length > 0 ||
     selectedLengthId !== "all" ||
@@ -186,19 +361,23 @@ export default function CaliperTerminal({
     highStrengthOnly;
 
   const products = hasFilters ? filteredProducts : initialProducts;
-  const displayedDiameters =
-    hasFilters && dynamicDiameters
-      ? dynamicDiameters
-      : !hasFilters && initialDiameters && initialDiameters.length > 0
-        ? ["all", ...initialDiameters]
-        : contextProfile.diameters;
+  const displayedDiameters = useMemo(
+    () =>
+      hasFilters && dynamicDiameters
+        ? dynamicDiameters
+        : !hasFilters && initialDiameters && initialDiameters.length > 0
+          ? ["all", ...initialDiameters]
+          : contextProfile.diameters,
+    [hasFilters, dynamicDiameters, initialDiameters, contextProfile.diameters]
+  );
 
-  function handleSelectCategory(slug: string) {
-    setSelectedCategory(slug);
+  // Полный автосброс фильтров при переходе в новую группу/позицию (#18)
+  function resetParameterFilters() {
     setSelectedDiameter("all");
     setCustomDiameter("");
     setSelectedLengthId("all");
     setExactLengthInput("");
+    setCustomStandard("");
     setSelectedMaterialId(null);
     setCustomMaterial("");
     setSelectedStrengthClass("all");
@@ -206,7 +385,30 @@ export default function CaliperTerminal({
     setSelectedSubtypeId(null);
     setSelectedFinishId(null);
     setCustomCoating("");
+    setHighStrengthOnly(false);
+    setExpandedAnalogSku(null);
+  }
+
+  function handleSelectCategory(slug: string) {
+    setSelectedCategory(slug);
+    setQuery("");
+    resetParameterFilters();
     setActiveAnalogTarget(slug === "all" ? (initialProducts[0] ?? null) : null);
+  }
+
+  function handleResetAllFilters() {
+    setSelectedCategory("all");
+    setQuery("");
+    setOnlyLocalStock(false);
+    setSortBy("size_asc");
+    resetParameterFilters();
+    setActiveAnalogTarget(initialProducts[0] ?? null);
+  }
+
+  function handleApplyQuickHint(hint: string) {
+    setSelectedCategory("all");
+    resetParameterFilters();
+    setQuery(hint);
   }
 
   // Запрос к супер-поисковику (мгновенно для кликов по фильтрам, 180мс для ручного ввода)
@@ -246,6 +448,9 @@ export default function CaliperTerminal({
         const sp = new URLSearchParams();
         if (query.trim()) sp.set("q", query.trim());
         if (selectedCategory !== "all") sp.set("category", selectedCategory);
+        if (onlyLocalStock) sp.set("local", "1");
+        sp.set("sort", sortBy);
+
         if (customDiameter.trim()) {
           sp.set("diameter", customDiameter.trim());
         } else if (selectedDiameter !== "all") {
@@ -267,12 +472,21 @@ export default function CaliperTerminal({
 
         const finishList: string[] = [];
         if (finChip) finishList.push(...finChip.tokens);
-        if (customCoating.trim()) finishList.push(customCoating.trim());
+        if (customCoating.trim()) {
+          const cleanCoat = customCoating
+            .replace(/\(([^)]+)\)/g, " $1 ")
+            .trim()
+            .split(/\s+/)[0];
+          if (cleanCoat) finishList.push(cleanCoat);
+        }
         if (finishList.length > 0) sp.set("finish", finishList.join(","));
 
         const materialList: string[] = [];
         if (matChip) materialList.push(...matChip.tokens);
-        if (customMaterial.trim()) materialList.push(customMaterial.trim());
+        if (customMaterial.trim()) {
+          const cleanMat = customMaterial.split("(")[0].trim();
+          if (cleanMat) materialList.push(cleanMat);
+        }
         if (materialList.length > 0) sp.set("material", materialList.join(","));
 
         if (highStrengthOnly) sp.set("hs", "1");
@@ -284,6 +498,7 @@ export default function CaliperTerminal({
         const data = (await res.json()) as {
           products?: PublicProductDTO[];
           availableDiameters?: string[];
+          suggestions?: FilterSuggestionsDTO;
           stats?: CatalogStatsDTO;
         };
         if (data.products) {
@@ -296,6 +511,9 @@ export default function CaliperTerminal({
               ? ["all", ...data.availableDiameters]
               : contextProfile.diameters
           );
+        }
+        if (data.suggestions) {
+          setSuggestions(data.suggestions);
         }
         if (data.stats) setStats(data.stats);
       } catch {
@@ -312,6 +530,8 @@ export default function CaliperTerminal({
   }, [
     query,
     selectedCategory,
+    onlyLocalStock,
+    sortBy,
     selectedDiameter,
     customDiameter,
     selectedLengthId,
@@ -353,102 +573,74 @@ export default function CaliperTerminal({
     }
   }
 
-  function resolveSelectedProduct(product: PublicProductDTO): PublicProductDTO {
-    const selectedPieces = selectedPackMap[product.sku];
-    if (!selectedPieces || !product.packVariants || product.packVariants.length <= 1) {
-      return product;
-    }
-    const v = product.packVariants.find((pv) => pv.packPieces === selectedPieces);
-    if (!v || v.packPieces === product.packPieces) {
-      return product;
-    }
-    const nextPricePerPack =
-      v.pricePerPackRub > 0
-        ? v.pricePerPackRub
-        : Number((product.pricePerPieceRub * v.packPieces).toFixed(2));
-    const nextPricePerPiece =
-      v.pricePerPieceRub > 0
-        ? v.pricePerPieceRub
-        : v.packPieces > 0
-          ? Number((nextPricePerPack / v.packPieces).toFixed(4))
-          : product.pricePerPieceRub;
-    const nextPricePerKg =
-      v.packWeightKg > 0 ? Number((nextPricePerPack / v.packWeightKg).toFixed(2)) : product.pricePerKgRub;
-    return {
-      ...product,
-      packPieces: v.packPieces,
-      packWeightKg: v.packWeightKg > 0 ? v.packWeightKg : product.packWeightKg,
-      pricePerPackRub: nextPricePerPack,
-      pricePerPieceRub: nextPricePerPiece,
-      pricePerKgRub: nextPricePerKg,
-    };
-  }
+  function addPieces(product: PublicProductDTO, deltaPieces?: number) {
+    const step = deltaPieces ?? getDefaultPieceStep(product);
+    const piecePrice = getEffectivePiecePrice(product);
+    const absPieces = Math.abs(step);
 
-  function addPack(rawProduct: PublicProductDTO, delta = 1) {
-    const product = resolveSelectedProduct(rawProduct);
-    const ecomPiecePrice =
-      product.pricePerPieceRub > 0
-        ? product.pricePerPieceRub
-        : product.pricePerPackRub / Math.max(1, product.packPieces || 1);
-    const ecomPieces = Math.abs(delta) * Math.max(1, product.packPieces || 1);
-    if (delta > 0) {
+    if (step > 0) {
       reachYmGoal("add_to_pallet", {
         sku: product.sku,
-        packs: delta,
-        sumRub: Math.round(product.pricePerPackRub * delta),
+        pieces: step,
+        sumRub: Math.round(piecePrice * step),
         source: "terminal",
       });
       pushEcomAdd(
         {
           id: product.sku,
           name: product.name,
-          price: ecomPiecePrice,
+          price: piecePrice,
           category: product.categoryName || "Крепеж и метизы",
           variant: product.standardCode || undefined,
         },
-        ecomPieces
+        absPieces
       );
-    } else if (delta < 0) {
+    } else if (step < 0) {
       pushEcomRemove(
         {
           id: product.sku,
           name: product.name,
-          price: ecomPiecePrice,
+          price: piecePrice,
           category: product.categoryName || "Крепеж и метизы",
         },
-        ecomPieces
+        absPieces
       );
     }
+
     setCart((prev) => {
       const existing = prev[product.sku];
-      const nextPacks = (existing?.packs ?? 0) + delta;
-      if (nextPacks <= 0) {
+      const nextPieces = (existing?.pieces ?? 0) + step;
+      if (nextPieces <= 0) {
         const copy = { ...prev };
         delete copy[product.sku];
         return copy;
       }
       return {
         ...prev,
-        [product.sku]: { product, packs: nextPacks },
+        [product.sku]: { product, pieces: nextPieces },
       };
     });
   }
 
-  function setPackCount(product: PublicProductDTO, rawCount: number) {
-    const safeCount = Number.isFinite(rawCount) ? Math.max(0, Math.floor(rawCount)) : 0;
-    const prevCount = cart[product.sku]?.packs ?? 0;
+  function setPieceCount(product: PublicProductDTO, rawCount: number) {
+    const safeCount = Number.isFinite(rawCount)
+      ? Math.max(0, Math.floor(rawCount))
+      : 0;
+    const prevCount = cart[product.sku]?.pieces ?? 0;
+    const piecePrice = getEffectivePiecePrice(product);
+
     if (safeCount > prevCount) {
       reachYmGoal("add_to_pallet", {
         sku: product.sku,
-        packs: safeCount - prevCount,
-        sumRub: Math.round(product.pricePerPackRub * (safeCount - prevCount)),
+        pieces: safeCount - prevCount,
+        sumRub: Math.round(piecePrice * (safeCount - prevCount)),
         source: "terminal_input",
       });
       pushEcomAdd(
         {
           id: product.sku,
           name: product.name,
-          price: product.pricePerPackRub,
+          price: piecePrice,
           category: product.categoryName || "Крепеж и метизы",
           variant: product.standardCode || undefined,
         },
@@ -459,12 +651,13 @@ export default function CaliperTerminal({
         {
           id: product.sku,
           name: product.name,
-          price: product.pricePerPackRub,
+          price: piecePrice,
           category: product.categoryName || "Крепеж и метизы",
         },
         prevCount - safeCount
       );
     }
+
     setCart((prev) => {
       if (safeCount <= 0) {
         const copy = { ...prev };
@@ -473,21 +666,21 @@ export default function CaliperTerminal({
       }
       return {
         ...prev,
-        [product.sku]: { product, packs: safeCount },
+        [product.sku]: { product, pieces: safeCount },
       };
     });
   }
 
-  function importSpecToPallet(
-    entries: Array<{ product: PublicProductDTO; packs: number }>
+  function importSpecToOrder(
+    entries: Array<{ product: PublicProductDTO; pieces: number }>
   ) {
     setCart((prev) => {
       const next = { ...prev };
-      for (const { product, packs } of entries) {
+      for (const { product, pieces } of entries) {
         const existing = next[product.sku];
         next[product.sku] = {
           product,
-          packs: (existing?.packs ?? 0) + packs,
+          pieces: (existing?.pieces ?? 0) + pieces,
         };
       }
       return next;
@@ -497,23 +690,24 @@ export default function CaliperTerminal({
   const cartSummary = useMemo(() => {
     const items = Object.values(cart);
     let totalRub = 0;
-    let totalPacks = 0;
     let totalPieces = 0;
     let totalWeightKg = 0;
 
     for (const item of items) {
-      totalRub += item.product.pricePerPackRub * item.packs;
-      totalPacks += item.packs;
-      totalPieces += item.product.packPieces * item.packs;
-      totalWeightKg += item.product.packWeightKg * item.packs;
+      totalRub += getEffectivePiecePrice(item.product) * item.pieces;
+      totalPieces += item.pieces;
+      totalWeightKg += getEffectivePieceWeightKg(item.product) * item.pieces;
     }
 
-    const progressPct = Math.min(100, Math.round((totalRub / MIN_ORDER_RUB) * 100));
+    const progressPct = Math.min(
+      100,
+      Math.round((totalRub / MIN_ORDER_RUB) * 100)
+    );
     const missingRub = Math.max(0, MIN_ORDER_RUB - totalRub);
     return {
       items,
+      positionsCount: items.length,
       totalRub,
-      totalPacks,
       totalPieces,
       totalWeightKg,
       progressPct,
@@ -528,7 +722,7 @@ export default function CaliperTerminal({
     return cat?.blueprintPath ?? "/images/blueprints/bolty.svg";
   }, [activeAnalogTarget, categories, selectedCategory]);
 
-  const palletMessageText = useMemo(
+  const orderMessageText = useMemo(
     () =>
       buildPalletMessageText(
         cartSummary.items,
@@ -539,24 +733,25 @@ export default function CaliperTerminal({
   );
 
   const messengerLinks = useMemo(
-    () => getMessengerLinks(palletMessageText),
-    [palletMessageText]
+    () => getMessengerLinks(orderMessageText),
+    [orderMessageText]
   );
 
   function handleMaxClick() {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(palletMessageText).catch(() => {});
+      navigator.clipboard.writeText(orderMessageText).catch(() => {});
       setMaxCopiedToast(true);
       setTimeout(() => setMaxCopiedToast(false), 4500);
     }
   }
 
-  async function handleTelegramPalletClick(e: React.MouseEvent<HTMLAnchorElement>) {
+  async function handleTelegramOrderClick(
+    e: React.MouseEvent<HTMLAnchorElement>
+  ) {
     if (cartSummary.items.length === 0) return;
     e.preventDefault();
     if (tgLoading) return;
     setTgLoading(true);
-    // Открываем вкладку синхронно в момент клика, чтобы Safari на iOS не заблокировал popup после await
     const popup = window.open("about:blank", "_blank");
     if (popup) popup.opener = null;
     let targetUrl = messengerLinks.telegram;
@@ -565,13 +760,9 @@ export default function CaliperTerminal({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          items: cartSummary.items.map(({ product, packs }) => ({
+          items: cartSummary.items.map(({ product, pieces }) => ({
             sku: product.sku,
-            name: product.name,
-            packs,
-            packPieces: product.packPieces,
-            packWeightKg: product.packWeightKg,
-            pricePerPackRub: product.pricePerPackRub,
+            pieces,
           })),
           totalRub: cartSummary.totalRub,
           totalWeightKg: cartSummary.totalWeightKg,
@@ -595,13 +786,341 @@ export default function CaliperTerminal({
     }
   }
 
+  const diameterSuggestionOptions = useMemo(
+    () => displayedDiameters.filter((d) => d !== "all"),
+    [displayedDiameters]
+  );
+  const lengthSuggestionOptions = useMemo(
+    () => suggestions.lengths.map((l) => String(l)),
+    [suggestions.lengths]
+  );
+
+  function renderFilterSidebarContent() {
+    return (
+      <div className="space-y-4 text-sm">
+        {/* Верхний заголовок фильтров + Сброс */}
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
+          <div className="font-bold text-sm text-[#0f172a] uppercase font-mono">
+            Фильтры подбора
+          </div>
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={handleResetAllFilters}
+              className="text-xs font-mono font-semibold text-amber-700 hover:text-amber-900 underline"
+            >
+              Сбросить всё
+            </button>
+          )}
+        </div>
+
+        {/* #22: Фильтр «Только Склад Ломоносов / Петергоф» */}
+        <button
+          type="button"
+          onClick={() => setOnlyLocalStock((v) => !v)}
+          className={`w-full px-3 py-2.5 rounded-lg border text-left transition-all flex items-center justify-between gap-2 ${
+            onlyLocalStock
+              ? "bg-emerald-600 text-white border-emerald-700 shadow-sm"
+              : "bg-emerald-50/70 hover:bg-emerald-50 text-[#0f172a] border-emerald-200"
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                onlyLocalStock ? "bg-white" : "bg-emerald-600"
+              }`}
+            />
+            <div className="min-w-0">
+              <div className="text-[13px] font-bold leading-tight">
+                Склад Ломоносов / Петергоф
+              </div>
+              <div
+                className={`text-[11px] leading-tight mt-0.5 ${
+                  onlyLocalStock ? "text-emerald-100" : "text-slate-600"
+                }`}
+              >
+                В наличии · отгрузка сегодня
+              </div>
+            </div>
+          </div>
+          <span
+            className={`text-[11px] font-mono font-bold px-1.5 py-0.5 rounded ${
+              onlyLocalStock
+                ? "bg-emerald-800 text-white"
+                : "bg-white text-emerald-700 border border-emerald-200"
+            }`}
+          >
+            {onlyLocalStock ? "ВКЛ" : "ВСЕ"}
+          </span>
+        </button>
+
+        {/* 1. Стандарт (DIN / ГОСТ / ISO) */}
+        <div className="space-y-2 pt-1">
+          <div className="text-xs font-mono font-bold text-slate-700 uppercase">
+            1. Стандарт (DIN / ГОСТ / ISO)
+          </div>
+          {contextProfile.subtypeChips.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {contextProfile.subtypeChips.map((chip) => {
+                const active = selectedSubtypeId === chip.id;
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() =>
+                      setSelectedSubtypeId(active ? null : chip.id)
+                    }
+                    className={`px-2.5 py-1 rounded-md text-[13px] font-medium border transition-colors ${
+                      active
+                        ? "bg-[#1d4ed8] text-white border-[#1d4ed8]"
+                        : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400"
+                    }`}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <SuggestInput
+            value={customStandard}
+            onChange={setCustomStandard}
+            options={suggestions.standards}
+            placeholder="Свой: DIN 933, ГОСТ 7798..."
+          />
+        </div>
+
+        {/* 2. Диаметр */}
+        <div className="space-y-2 pt-2.5 border-t border-slate-200">
+          <div className="text-xs font-mono font-bold text-slate-700 uppercase">
+            2. Диаметр
+          </div>
+          <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pr-0.5">
+            {displayedDiameters.map((d) => {
+              const active = !customDiameter.trim() && selectedDiameter === d;
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => {
+                    setCustomDiameter("");
+                    setSelectedDiameter(d);
+                  }}
+                  className={`px-2.5 py-1 rounded-md font-mono text-[13px] transition-colors border ${
+                    active
+                      ? "bg-[#d97706] text-white border-[#d97706] font-bold shadow-xs"
+                      : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400"
+                  }`}
+                >
+                  {d === "all" ? "Все" : d}
+                </button>
+              );
+            })}
+          </div>
+          <SuggestInput
+            value={customDiameter}
+            onChange={(val) => {
+              setCustomDiameter(val);
+              if (val.trim()) setSelectedDiameter("all");
+            }}
+            options={diameterSuggestionOptions}
+            placeholder="Свой диаметр: М12, 4.2..."
+          />
+        </div>
+
+        {/* 3. Длина */}
+        <div className="space-y-2 pt-2.5 border-t border-slate-200">
+          <div className="text-xs font-mono font-bold text-slate-700 uppercase">
+            3. Длина (мм)
+          </div>
+          {contextProfile.showLength ? (
+            <>
+              <div className="flex flex-wrap gap-1.5">
+                {contextProfile.lengthPresets.map((lr) => {
+                  const active =
+                    !exactLengthInput.trim() && selectedLengthId === lr.id;
+                  return (
+                    <button
+                      key={lr.id}
+                      type="button"
+                      onClick={() => {
+                        setExactLengthInput("");
+                        setSelectedLengthId(lr.id);
+                      }}
+                      className={`px-2.5 py-1 rounded-md font-mono text-[13px] border transition-colors ${
+                        active
+                          ? "bg-[#1d4ed8] text-white border-[#1d4ed8] font-semibold"
+                          : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400"
+                      }`}
+                    >
+                      {lr.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <SuggestInput
+                value={exactLengthInput}
+                onChange={(val) => {
+                  setExactLengthInput(val);
+                  if (val.trim()) setSelectedLengthId("all");
+                }}
+                options={lengthSuggestionOptions}
+                placeholder="Точная длина, мм (напр. 50)"
+              />
+            </>
+          ) : (
+            <div className="text-xs font-mono text-slate-500">
+              Для этой группы выбирается только диаметр Ø
+            </div>
+          )}
+        </div>
+
+        {/* 4. Материал (#17: А2, А4, Латунь строго здесь) */}
+        <div className="space-y-2 pt-2.5 border-t border-slate-200">
+          <div className="text-xs font-mono font-bold text-slate-700 uppercase">
+            4. Материал
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {MATERIAL_FILTER_OPTIONS.map((mat) => {
+              const active = selectedMaterialId === mat.id;
+              return (
+                <button
+                  key={mat.id}
+                  type="button"
+                  onClick={() =>
+                    setSelectedMaterialId(active ? null : mat.id)
+                  }
+                  className={`px-2.5 py-1 rounded-md text-[13px] font-medium border transition-colors ${
+                    active
+                      ? "bg-cyan-700 text-white border-cyan-700 font-semibold"
+                      : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400"
+                  }`}
+                >
+                  {mat.label}
+                </button>
+              );
+            })}
+          </div>
+          <SuggestInput
+            value={customMaterial}
+            onChange={setCustomMaterial}
+            options={suggestions.materials}
+            placeholder="Свой материал: 40Х, 09Г2С..."
+          />
+        </div>
+
+        {/* 5. Покрытие (#17: только покрытия, без нержавейки и латуни) */}
+        <div className="space-y-2 pt-2.5 border-t border-slate-200">
+          <div className="text-xs font-mono font-bold text-slate-700 uppercase">
+            5. Покрытие
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {contextProfile.finishChips.map((chip) => {
+              const active = selectedFinishId === chip.id;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() =>
+                    setSelectedFinishId(active ? null : chip.id)
+                  }
+                  className={`px-2.5 py-1 rounded-md text-[13px] font-medium border transition-colors ${
+                    active
+                      ? "bg-emerald-700 text-white border-emerald-700 font-semibold"
+                      : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400"
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
+          </div>
+          <SuggestInput
+            value={customCoating}
+            onChange={setCustomCoating}
+            options={suggestions.coatings}
+            placeholder="Своё покрытие: HDG, YZN, RAL..."
+          />
+        </div>
+
+        {/* 6. Класс прочности */}
+        <div className="space-y-2 pt-2.5 border-t border-slate-200">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-mono font-bold text-slate-700 uppercase">
+              6. Класс прочности
+            </span>
+            <button
+              type="button"
+              onClick={() => setHighStrengthOnly((v) => !v)}
+              className={`px-2 py-0.5 rounded font-mono text-xs border transition-colors flex items-center gap-1 ${
+                highStrengthOnly
+                  ? "bg-amber-600 text-white border-amber-600 font-semibold"
+                  : "bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100"
+              }`}
+            >
+              Высокопроч.
+            </button>
+          </div>
+          {contextProfile.showStrengthClasses && (
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomStrength("");
+                  setSelectedStrengthClass("all");
+                }}
+                className={`px-2.5 py-1 rounded-md font-mono text-[13px] border transition-colors ${
+                  !customStrength.trim() && selectedStrengthClass === "all"
+                    ? "bg-[#0f172a] text-white border-[#0f172a] font-semibold"
+                    : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400"
+                }`}
+              >
+                Все
+              </button>
+              {STRENGTH_CLASS_OPTIONS.map((sc) => {
+                const active =
+                  !customStrength.trim() && selectedStrengthClass === sc.value;
+                return (
+                  <button
+                    key={sc.value}
+                    type="button"
+                    onClick={() => {
+                      setCustomStrength("");
+                      setSelectedStrengthClass(active ? "all" : sc.value);
+                    }}
+                    className={`px-2.5 py-1 rounded-md font-mono text-[13px] border transition-colors ${
+                      active
+                        ? "bg-[#d97706] text-white border-[#d97706] font-bold"
+                        : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400"
+                    }`}
+                  >
+                    {sc.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <SuggestInput
+            value={customStrength}
+            onChange={(val) => {
+              setCustomStrength(val);
+              if (val.trim()) setSelectedStrengthClass("all");
+            }}
+            options={suggestions.strengthClasses}
+            placeholder="Свой класс: 8.8, 10.9, A2-70..."
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-dvh flex flex-col bg-[#f8fafc] text-[#0f172a] overflow-x-clip">
-      {/* 1. Приборная панель шапки (компактная на мобильном) */}
+      {/* 1. Шапка с очевидной навигацией «О компании / Доставка / Склад» (#21) */}
       <header className="bg-[#0f172a] text-white border-b border-[#1e293b]">
-        <div className="max-w-[1720px] mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+        <div className="max-w-[1760px] mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2.5 sm:gap-3">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-md bg-[#d97706] flex items-center justify-center font-mono font-bold text-white text-sm sm:text-base shadow-inner shrink-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-md bg-[#d97706] flex items-center justify-center font-mono font-bold text-white text-sm sm:text-base shadow-inner shrink-0">
               EL
             </div>
             <div>
@@ -609,40 +1128,55 @@ export default function CaliperTerminal({
                 <span className="font-bold tracking-tight text-base sm:text-lg">
                   ELAR.GROUP
                 </span>
-                <span className="hidden sm:inline-block px-2 py-0.5 text-[10px] font-mono uppercase rounded bg-[#1e293b] text-amber-400 border border-slate-700">
-                  Терминал B2B
+                <span className="hidden sm:inline-block px-2 py-0.5 text-[11px] font-mono uppercase rounded bg-[#1e293b] text-amber-400 border border-slate-700">
+                  Оптовый терминал B2B
                 </span>
               </div>
-              <div className="text-[11px] sm:text-xs text-slate-400 leading-tight">
-                <span className="hidden sm:inline">Федеральный опт крепежа и метизов · </span>
+              <div className="text-xs text-slate-300 leading-tight">
+                <span className="hidden sm:inline">
+                  Крепеж и метизы DIN · ГОСТ · ISO ·{" "}
+                </span>
                 <span className="font-mono text-emerald-400 tabular-nums">
                   {stats.productsCount.toLocaleString("ru-RU")} SKU
                 </span>
-                <span className="sm:hidden"> · ЮЛ/ИП · от 30 000 ₽</span>
-                <span className="hidden sm:inline"> в базе</span>
+                <span> · ЮЛ и ИП с НДС 22%</span>
               </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs font-mono">
-            <span className="hidden md:inline-block px-2.5 py-1 rounded bg-[#1e293b] text-slate-200 border border-slate-700">
-              ЮЛ И ИП · С НДС
-            </span>
-            <span className="hidden sm:inline-block px-2.5 py-1 rounded bg-[#1e293b] text-amber-400 border border-slate-700">
-              ОТ 30 000 ₽ · КРАТНО УПАКОВКАМ
-            </span>
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs sm:text-[13px] font-mono">
+            <Link
+              href="/about#delivery"
+              className="px-2.5 py-1.5 rounded bg-[#1e293b] hover:bg-slate-700 text-amber-300 hover:text-amber-200 border border-slate-700 transition-colors font-semibold"
+            >
+              Доставка и отгрузка
+            </Link>
+            <Link
+              href="/about"
+              className="hidden sm:inline-block px-2.5 py-1.5 rounded bg-[#1e293b] hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 transition-colors"
+            >
+              О компании
+            </Link>
+            <Link
+              href="/contacts"
+              className="hidden md:inline-block px-2.5 py-1.5 rounded bg-[#1e293b] hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 transition-colors"
+            >
+              Склад и контакты
+            </Link>
             <Link
               href="/spravochnik"
-              className="px-2 sm:px-2.5 py-1 rounded bg-[#1e293b] hover:bg-slate-700 text-slate-200 hover:text-amber-400 border border-slate-700 transition-colors text-[11px] sm:text-xs"
+              className="hidden xl:inline-block px-2.5 py-1.5 rounded bg-[#1e293b] hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 transition-colors"
             >
               Справочник
             </Link>
             <a
               href={COMPANY_REQUISITES.phoneHref}
-              className="px-2 sm:px-2.5 py-1 rounded bg-[#1e293b] hover:bg-slate-700 text-white border border-slate-700 transition-colors text-[11px] sm:text-xs"
+              className="px-2.5 py-1.5 rounded bg-[#1e293b] hover:bg-slate-700 text-white border border-slate-700 transition-colors font-semibold"
             >
               <span className="sm:hidden">Позвонить</span>
-              <span className="hidden sm:inline">{COMPANY_REQUISITES.phoneDisplay}</span>
+              <span className="hidden sm:inline">
+                {COMPANY_REQUISITES.phoneDisplay}
+              </span>
             </a>
             <div className="flex items-center gap-1">
               <a
@@ -650,7 +1184,7 @@ export default function CaliperTerminal({
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Заказать через Telegram"
-                className="px-2 py-1 rounded bg-sky-600/20 hover:bg-sky-600/40 text-sky-300 border border-sky-500/30 transition-colors"
+                className="px-2 py-1.5 rounded bg-sky-600/20 hover:bg-sky-600/40 text-sky-300 border border-sky-500/30 transition-colors"
               >
                 TG
               </a>
@@ -659,7 +1193,7 @@ export default function CaliperTerminal({
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Написать в WhatsApp"
-                className="px-2 py-1 rounded bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/30 transition-colors"
+                className="px-2 py-1.5 rounded bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/30 transition-colors"
               >
                 WA
               </a>
@@ -668,7 +1202,7 @@ export default function CaliperTerminal({
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Написать в MAX"
-                className="px-2 py-1 rounded bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 transition-colors"
+                className="px-2 py-1.5 rounded bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 transition-colors"
               >
                 MAX
               </a>
@@ -677,82 +1211,106 @@ export default function CaliperTerminal({
         </div>
       </header>
 
-      {/* 2. Цифровой Штангенциркуль и Супер-Поисковик (липкий поиск на мобильном) */}
-      <section className="bg-[#0f172a] text-white border-b border-slate-800 pb-3 sm:pb-5 pt-2.5 sm:pt-4 [overflow-anchor:none] sticky top-0 z-30 lg:static">
-        <div className="max-w-[1720px] mx-auto px-3 sm:px-6 space-y-2.5 sm:space-y-3.5">
-          {/* Командная строка супер-поиска + быстрые кнопки на мобильном */}
-          <div className="relative">
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <div className="flex-1 flex items-center bg-[#1e293b] border border-slate-600 focus-within:border-[#d97706] rounded-lg px-3 py-2 sm:px-3.5 sm:py-2.5 shadow-lg transition-colors min-w-0">
-                <svg
-                  className="w-4 h-4 sm:w-5 sm:h-5 text-amber-400 shrink-0 mr-2 sm:mr-3"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={1.75}
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18a7.5 7.5 0 006.15-3.35z"
-                  />
-                </svg>
-                <input
-                  type="text"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Поиск: din 975, болт 12х50 8.8..."
-                  className="w-full bg-transparent text-white placeholder-slate-400 text-base focus:outline-none font-mono min-w-0"
-                />
-                {query && (
-                  <button
-                    type="button"
-                    onClick={() => setQuery("")}
-                    aria-label="Очистить поиск"
-                    className="ml-1.5 text-xs font-mono text-slate-300 hover:text-white px-2 py-1 rounded bg-slate-800 shrink-0"
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-
-              {/* Мобильная кнопка фильтров */}
-              <button
-                type="button"
-                onClick={() => setMobileFiltersOpen((v) => !v)}
-                className={`lg:hidden shrink-0 px-2.5 py-2.5 rounded-lg text-xs font-mono font-semibold border transition-colors flex items-center gap-1 ${
-                  mobileFiltersOpen || activeFiltersCount > 0
-                    ? "bg-[#d97706] text-white border-amber-400"
-                    : "bg-[#1e293b] text-slate-200 border-slate-600"
-                }`}
+      {/* 2. Супер-Поисковик (укрупненный шрифт #20) и лента категорий */}
+      <section className="bg-[#0f172a] text-white border-b border-slate-800 pb-3.5 pt-3 [overflow-anchor:none] sticky top-0 z-30 lg:static">
+        <div className="max-w-[1760px] mx-auto px-3 sm:px-6 space-y-3">
+          {/* Поисковая строка */}
+          <div className="flex items-center gap-2">
+            <div className="flex-1 flex items-center bg-[#1e293b] border border-slate-600 focus-within:border-[#d97706] rounded-lg px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-lg transition-colors min-w-0">
+              <svg
+                className="w-5 h-5 text-amber-400 shrink-0 mr-3"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={1.85}
               >
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 4.5h18M6 12h12m-9 7.5h6" />
-                </svg>
-                <span>{activeFiltersCount > 0 ? `(${activeFiltersCount})` : ""}</span>
-              </button>
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18a7.5 7.5 0 006.15-3.35z"
+                />
+              </svg>
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Поиск крепежа: болт 933 м6 8.8, гост 7798 м12х50, гайка м16..."
+                className="w-full bg-transparent text-white placeholder-slate-400 text-base sm:text-lg focus:outline-none font-mono min-w-0"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  aria-label="Очистить поиск"
+                  className="ml-2 text-xs sm:text-sm font-mono text-slate-300 hover:text-white px-2.5 py-1 rounded bg-slate-800 shrink-0"
+                >
+                  ✕
+                </button>
+              )}
             </div>
 
-            {/* Быстрые подсказки */}
-            <div className={`mt-2 flex items-center gap-1.5 text-xs overflow-x-auto pb-0.5 ${query.trim() ? "hidden sm:flex" : "flex"} sm:flex-wrap`}>
-              <span className="text-slate-400 mr-0.5 shrink-0">Примеры:</span>
-              {QUICK_HINTS.map((hint) => (
-                <button
-                  key={hint}
-                  type="button"
-                  onClick={() => setQuery(hint)}
-                  className="shrink-0 px-2 py-0.5 rounded bg-[#1e293b] hover:bg-slate-700 text-slate-300 hover:text-amber-300 border border-slate-700 font-mono transition-colors"
-                >
-                  {hint}
-                </button>
-              ))}
-            </div>
+            {/* Мобильная кнопка фильтров */}
+            <button
+              type="button"
+              onClick={() => setMobileFiltersOpen((v) => !v)}
+              className={`lg:hidden shrink-0 px-3 py-3 rounded-lg text-sm font-mono font-semibold border transition-colors flex items-center gap-1.5 ${
+                mobileFiltersOpen || activeFiltersCount > 0
+                  ? "bg-[#d97706] text-white border-amber-400"
+                  : "bg-[#1e293b] text-slate-200 border-slate-600"
+              }`}
+            >
+              <svg
+                className="w-4 h-4"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={1.85}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M3 4.5h18M6 12h12m-9 7.5h6"
+                />
+              </svg>
+              <span>
+                Фильтры{activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ""}
+              </span>
+            </button>
           </div>
 
-          {/* Быстрая полоса диаметров на мобильном прямо под поиском */}
+          {/* Быстрые подсказки */}
+          <div
+            className={`flex items-center gap-2 text-xs sm:text-[13px] overflow-x-auto pb-0.5 ${
+              query.trim() ? "hidden sm:flex" : "flex"
+            } sm:flex-wrap`}
+          >
+            <span className="text-slate-400 shrink-0">Быстрый поиск:</span>
+            {QUICK_HINTS.map((hint) => (
+              <button
+                key={hint}
+                type="button"
+                onClick={() => handleApplyQuickHint(hint)}
+                className="shrink-0 px-2.5 py-1 rounded bg-[#1e293b] hover:bg-slate-700 text-slate-200 hover:text-amber-300 border border-slate-700 font-mono transition-colors"
+              >
+                {hint}
+              </button>
+            ))}
+          </div>
+
+          {/* Мобильная полоса быстрого выбора склада и диаметров */}
           <div className="flex lg:hidden items-center gap-1.5 overflow-x-auto pb-0.5">
-            <span className="shrink-0 text-[10px] font-mono text-slate-400 uppercase">Ø:</span>
-            {displayedDiameters.slice(0, 14).map((d) => {
+            <button
+              type="button"
+              onClick={() => setOnlyLocalStock((v) => !v)}
+              className={`shrink-0 px-2.5 py-1 rounded font-mono text-xs border ${
+                onlyLocalStock
+                  ? "bg-emerald-600 text-white border-emerald-400 font-bold"
+                  : "bg-[#1e293b] text-emerald-300 border-emerald-700/60"
+              }`}
+            >
+              Склад Ломоносов/Петергоф
+            </button>
+            {displayedDiameters.slice(0, 12).map((d) => {
               const active = !customDiameter.trim() && selectedDiameter === d;
               return (
                 <button
@@ -768,21 +1326,21 @@ export default function CaliperTerminal({
                       : "bg-[#1e293b] text-slate-300 border-slate-700"
                   }`}
                 >
-                  {d === "all" ? "ВСЕ" : d}
+                  {d === "all" ? "Все Ø" : d}
                 </button>
               );
             })}
           </div>
 
-          {/* Кассетная лента категорий */}
-          <div className={`${mobileFiltersOpen ? "flex" : "hidden"} lg:flex items-center gap-2 overflow-x-auto pb-1`}>
+          {/* Кассетная лента категорий с автосбросом фильтров (#18) */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
             <button
               type="button"
               onClick={() => handleSelectCategory("all")}
-              className={`shrink-0 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
+              className={`shrink-0 px-3.5 py-1.5 rounded-md text-[13px] sm:text-sm font-medium border transition-colors ${
                 selectedCategory === "all"
-                  ? "bg-white text-[#0f172a] border-white font-semibold"
-                  : "bg-[#1e293b] text-slate-300 border-slate-700 hover:text-white"
+                  ? "bg-white text-[#0f172a] border-white font-bold"
+                  : "bg-[#1e293b] text-slate-200 border-slate-700 hover:text-white"
               }`}
             >
               Все группы ({stats.productsCount.toLocaleString("ru-RU")})
@@ -794,10 +1352,10 @@ export default function CaliperTerminal({
                   key={cat.slug}
                   type="button"
                   onClick={() => handleSelectCategory(cat.slug)}
-                  className={`shrink-0 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
+                  className={`shrink-0 px-3.5 py-1.5 rounded-md text-[13px] sm:text-sm font-medium border transition-colors ${
                     active
-                      ? "bg-white text-[#0f172a] border-white font-semibold"
-                      : "bg-[#1e293b] text-slate-300 border-slate-700 hover:text-white"
+                      ? "bg-white text-[#0f172a] border-white font-bold"
+                      : "bg-[#1e293b] text-slate-200 border-slate-700 hover:text-white"
                   }`}
                 >
                   {cat.name}{" "}
@@ -808,656 +1366,410 @@ export default function CaliperTerminal({
               );
             })}
           </div>
-
-          {/* Шкала Цифрового Штангенциркуля (6-строчный блок фильтров) */}
-          <div className={`${mobileFiltersOpen ? "flex" : "hidden"} lg:flex rounded-lg bg-[#111827] border border-slate-700/80 p-3 flex-col gap-2.5 lg:gap-2 max-h-[60vh] lg:max-h-none overflow-y-auto lg:overflow-visible`}>
-            {/* 1. Стандарт + ручной ввод */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2">
-              <div className="flex items-center gap-1.5 overflow-x-auto min-w-0">
-                <span className="shrink-0 text-[11px] font-mono text-slate-400 mr-0.5 sm:w-28">
-                  1. СТАНДАРТ:
-                </span>
-                {contextProfile.subtypeChips.length > 0 ? (
-                  contextProfile.subtypeChips.map((chip) => {
-                    const active = selectedSubtypeId === chip.id;
-                    return (
-                      <button
-                        key={chip.id}
-                        type="button"
-                        onClick={() =>
-                          setSelectedSubtypeId(active ? null : chip.id)
-                        }
-                        className={`shrink-0 px-2.5 py-1 rounded text-xs font-medium border transition-colors ${
-                          active
-                            ? "bg-[#1d4ed8] text-white border-blue-400"
-                            : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
-                        }`}
-                      >
-                        {chip.label}
-                      </button>
-                    );
-                  })
-                ) : (
-                  <span className="shrink-0 text-xs font-mono text-slate-500">
-                    Все стандарты DIN / ГОСТ / ISO
-                  </span>
-                )}
-              </div>
-              <input
-                type="text"
-                value={customStandard}
-                onChange={(e) => setCustomStandard(e.target.value)}
-                placeholder="Свой: DIN 933, ГОСТ..."
-                className="shrink-0 px-2.5 py-1 rounded text-xs font-mono bg-[#0f172a] text-white placeholder-slate-500 border border-slate-700 focus:border-amber-500 focus:outline-none w-40 sm:w-48"
-              />
-            </div>
-
-            {/* 2. Диаметр + ручной ввод */}
-            <div className="pt-1.5 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2">
-              <div className="flex items-center gap-1.5 overflow-x-auto min-w-0">
-                <span className="shrink-0 text-[11px] font-mono text-slate-400 mr-0.5 sm:w-28">
-                  2. ДИАМЕТР:
-                </span>
-                {displayedDiameters.map((d) => {
-                  const active = !customDiameter.trim() && selectedDiameter === d;
-                  return (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => {
-                        setCustomDiameter("");
-                        setSelectedDiameter(d);
-                      }}
-                      className={`shrink-0 px-2.5 py-1 rounded font-mono text-xs transition-colors border ${
-                        active
-                          ? "bg-[#d97706] text-white border-amber-400 font-bold shadow"
-                          : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
-                      }`}
-                    >
-                      {d === "all" ? "ВСЕ" : d}
-                    </button>
-                  );
-                })}
-              </div>
-              <input
-                type="text"
-                value={customDiameter}
-                onChange={(e) => setCustomDiameter(e.target.value)}
-                placeholder="Свой: М12, 10..."
-                className="shrink-0 px-2.5 py-1 rounded text-xs font-mono bg-[#0f172a] text-white placeholder-slate-500 border border-slate-700 focus:border-amber-500 focus:outline-none w-40 sm:w-48"
-              />
-            </div>
-
-            {/* 3. Длина + ручной ввод */}
-            <div className="pt-1.5 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2">
-              <div className="flex items-center gap-1.5 overflow-x-auto min-w-0">
-                <span className="shrink-0 text-[11px] font-mono text-slate-400 mr-0.5 sm:w-28">
-                  3. ДЛИНА:
-                </span>
-                {contextProfile.showLength ? (
-                  contextProfile.lengthPresets.map((lr) => {
-                    const active =
-                      !exactLengthInput.trim() && selectedLengthId === lr.id;
-                    return (
-                      <button
-                        key={lr.id}
-                        type="button"
-                        onClick={() => {
-                          setExactLengthInput("");
-                          setSelectedLengthId(lr.id);
-                        }}
-                        className={`shrink-0 px-2 py-1 rounded font-mono text-xs border transition-colors ${
-                          active
-                            ? "bg-blue-700 text-white border-blue-400"
-                            : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
-                        }`}
-                      >
-                        {lr.label}
-                      </button>
-                    );
-                  })
-                ) : (
-                  <span className="shrink-0 text-xs font-mono text-slate-500">
-                    Безразмерная группа (только диаметр Ø)
-                  </span>
-                )}
-              </div>
-              <input
-                type="number"
-                min={1}
-                max={6000}
-                step="0.5"
-                disabled={!contextProfile.showLength}
-                value={exactLengthInput}
-                onChange={(e) => setExactLengthInput(e.target.value)}
-                placeholder={contextProfile.showLength ? "Точно, мм" : "— мм"}
-                className="shrink-0 px-2.5 py-1 rounded font-mono text-xs bg-[#0f172a] text-white placeholder-slate-500 border border-slate-700 focus:border-blue-400 focus:outline-none w-40 sm:w-48 disabled:opacity-40"
-              />
-            </div>
-
-            {/* 4. Материал + ручной ввод */}
-            <div className="pt-1.5 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2">
-              <div className="flex items-center gap-1.5 overflow-x-auto min-w-0">
-                <span className="shrink-0 text-[11px] font-mono text-slate-400 mr-0.5 sm:w-28">
-                  4. МАТЕРИАЛ:
-                </span>
-                {MATERIAL_FILTER_OPTIONS.map((mat) => {
-                  const active = selectedMaterialId === mat.id;
-                  return (
-                    <button
-                      key={mat.id}
-                      type="button"
-                      onClick={() =>
-                        setSelectedMaterialId(active ? null : mat.id)
-                      }
-                      className={`shrink-0 px-2.5 py-1 rounded font-mono text-xs border transition-colors ${
-                        active
-                          ? "bg-cyan-700 text-white border-cyan-400"
-                          : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
-                      }`}
-                    >
-                      {mat.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <input
-                type="text"
-                value={customMaterial}
-                onChange={(e) => setCustomMaterial(e.target.value)}
-                placeholder="Свой: 40Х, 09Г2С..."
-                className="shrink-0 px-2.5 py-1 rounded text-xs font-mono bg-[#0f172a] text-white placeholder-slate-500 border border-slate-700 focus:border-cyan-400 focus:outline-none w-40 sm:w-48"
-              />
-            </div>
-
-            {/* 5. Покрытие + ручной ввод */}
-            <div className="pt-1.5 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2">
-              <div className="flex items-center gap-1.5 overflow-x-auto min-w-0">
-                <span className="shrink-0 text-[11px] font-mono text-slate-400 mr-0.5 sm:w-28">
-                  5. ПОКРЫТИЕ:
-                </span>
-                {contextProfile.finishChips.map((chip) => {
-                  const active = selectedFinishId === chip.id;
-                  return (
-                    <button
-                      key={chip.id}
-                      type="button"
-                      onClick={() =>
-                        setSelectedFinishId(active ? null : chip.id)
-                      }
-                      className={`shrink-0 px-2 py-1 rounded font-mono text-xs border transition-colors ${
-                        active
-                          ? "bg-emerald-700 text-white border-emerald-400"
-                          : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
-                      }`}
-                    >
-                      {chip.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <input
-                type="text"
-                value={customCoating}
-                onChange={(e) => setCustomCoating(e.target.value)}
-                placeholder="Своё: Цинк, Кд, RAL..."
-                className="shrink-0 px-2.5 py-1 rounded text-xs font-mono bg-[#0f172a] text-white placeholder-slate-500 border border-slate-700 focus:border-emerald-400 focus:outline-none w-40 sm:w-48"
-              />
-            </div>
-
-            {/* 6. Класс прочности + Высокопрочка + ручной ввод */}
-            <div className="pt-1.5 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2">
-              <div className="flex items-center gap-1.5 overflow-x-auto min-w-0">
-                <span className="shrink-0 text-[11px] font-mono text-slate-400 mr-0.5 sm:w-28">
-                  6. ПРОЧНОСТЬ:
-                </span>
-                {contextProfile.showStrengthClasses ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCustomStrength("");
-                        setSelectedStrengthClass("all");
-                      }}
-                      className={`shrink-0 px-2 py-1 rounded font-mono text-xs border transition-colors ${
-                        !customStrength.trim() && selectedStrengthClass === "all"
-                          ? "bg-[#d97706] text-white border-amber-400 font-semibold"
-                          : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
-                      }`}
-                    >
-                      Все
-                    </button>
-                    {STRENGTH_CLASS_OPTIONS.map((sc) => {
-                      const active =
-                        !customStrength.trim() &&
-                        selectedStrengthClass === sc.value;
-                      return (
-                        <button
-                          key={sc.value}
-                          type="button"
-                          onClick={() => {
-                            setCustomStrength("");
-                            setSelectedStrengthClass(active ? "all" : sc.value);
-                          }}
-                          className={`shrink-0 px-2.5 py-1 rounded font-mono text-xs border transition-colors ${
-                            active
-                              ? "bg-[#d97706] text-white border-amber-400 font-bold"
-                              : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-slate-500"
-                          }`}
-                        >
-                          {sc.label}
-                        </button>
-                      );
-                    })}
-                  </>
-                ) : (
-                  <span className="shrink-0 text-xs font-mono text-slate-500">
-                    Не применяется для этой группы
-                  </span>
-                )}
-              </div>
-
-              <div className="shrink-0 flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setHighStrengthOnly((v) => !v)}
-                  className={`shrink-0 px-2.5 py-1 rounded font-mono text-xs border transition-colors flex items-center gap-1.5 ${
-                    highStrengthOnly
-                      ? "bg-amber-600 text-white border-amber-400 font-semibold"
-                      : "bg-[#1e293b] text-slate-300 border-slate-700 hover:border-amber-500/50"
-                  }`}
-                >
-                  <span
-                    className={`w-2 h-2 rounded-full ${
-                      highStrengthOnly ? "bg-white" : "bg-amber-500"
-                    }`}
-                  />
-                  Высокопроч.
-                </button>
-                <input
-                  type="text"
-                  value={customStrength}
-                  onChange={(e) => setCustomStrength(e.target.value)}
-                  placeholder="Свой: 10.9, HV..."
-                  className="shrink-0 px-2.5 py-1 rounded text-xs font-mono bg-[#0f172a] text-white placeholder-slate-500 border border-slate-700 focus:border-amber-500 focus:outline-none w-32 sm:w-36"
-                />
-              </div>
-            </div>
-          </div>
         </div>
       </section>
 
-      {/* 3. Основная рабочая область: Выдача + Чертеж/Аналоги + Паллета */}
-      <main className="max-w-[1720px] w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start flex-1 [overflow-anchor:none]">
-        {/* Левая колонка: Таблица позиций или Шахматка размеров */}
-        <div className="lg:col-span-8 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+      {/* Полоса очевидной информации о компании, доставке и условиях отгрузки (#21) */}
+      <div className="bg-amber-50/90 border-b border-amber-200/80 text-[#0f172a]">
+        <div className="max-w-[1760px] mx-auto px-3 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-[13px]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span>
+              <strong>Поставщик:</strong> {COMPANY_REQUISITES.shortName} (с НДС 22%, ЭДО)
+            </span>
+            <span>
+              <strong>Самовывоз:</strong> Склад Ломоносов / Петергоф (Пн–Пт 09:00–19:00)
+            </span>
+            <span>
+              <strong>Доставка:</strong> СПб, ЛО, Москва и вся РФ (Деловые Линии, ПЭК, СДЭК)
+            </span>
+            <span>
+              <strong>Мин. заказ:</strong> от 30 000 ₽ · расчёт поштучно
+            </span>
+          </div>
+          <Link
+            href="/about#delivery"
+            className="font-mono font-semibold text-[#1d4ed8] hover:underline shrink-0"
+          >
+            Условия доставки и отгрузки →
+          </Link>
+        </div>
+      </div>
+
+      {/* Мобильная выдвижная шторка фильтров */}
+      {mobileFiltersOpen && (
+        <div className="lg:hidden fixed inset-0 z-50 bg-black/60 flex justify-start">
+          <div className="w-full max-w-sm bg-white h-full overflow-y-auto p-4 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+              <span className="font-bold text-base">Фильтры крепежа</span>
+              <button
+                type="button"
+                onClick={() => setMobileFiltersOpen(false)}
+                className="px-3 py-1 rounded bg-slate-100 text-sm font-mono"
+              >
+                Готово ({products.length}) ✕
+              </button>
+            </div>
+            {renderFilterSidebarContent()}
+          </div>
+        </div>
+      )}
+
+      {/* 3. Основная 3-колоночная рабочая область (#16): Левый сайдбар фильтров [3] + Выдача [6] + Ваш заказ [3] */}
+      <main className="max-w-[1760px] w-full mx-auto px-3 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start flex-1 [overflow-anchor:none]">
+        {/* ЛЕВАЯ КОЛОНКА (десктоп): Сайдбар фильтров (#16, #10, #12, #17, #20, #22) */}
+        <aside className="hidden lg:block lg:col-span-3 rounded-xl bg-white border border-[#e2e8f0] p-4 shadow-xs sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto">
+          {renderFilterSidebarContent()}
+        </aside>
+
+        {/* ЦЕНТРАЛЬНАЯ КОЛОНКА: Выдача товаров, Шахматка или Импорт Excel */}
+        <div className="lg:col-span-6 space-y-3 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-[#e2e8f0] rounded-lg p-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setViewMode("list")}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors ${
+                className={`px-3 py-1.5 rounded-md text-xs sm:text-[13px] font-semibold border transition-colors ${
                   viewMode === "list"
                     ? "bg-[#0f172a] text-white border-[#0f172a]"
-                    : "bg-white text-[#475569] border-[#e2e8f0] hover:text-[#0f172a]"
+                    : "bg-slate-50 text-[#475569] border-[#e2e8f0] hover:text-[#0f172a]"
                 }`}
               >
-                Список и Аналоги ({products.length}
-                {products.length >= 50 ? "+" : ""})
+                Список ({products.length}
+                {products.length >= 60 ? "+" : ""})
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode("matrix")}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors ${
+                className={`px-3 py-1.5 rounded-md text-xs sm:text-[13px] font-semibold border transition-colors ${
                   viewMode === "matrix"
                     ? "bg-[#0f172a] text-white border-[#0f172a]"
-                    : "bg-white text-[#475569] border-[#e2e8f0] hover:text-[#0f172a]"
+                    : "bg-slate-50 text-[#475569] border-[#e2e8f0] hover:text-[#0f172a]"
                 }`}
               >
-                Шахматка размеров (Ø × L)
+                Шахматка (Ø × L)
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode("spec")}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors ${
+                className={`px-3 py-1.5 rounded-md text-xs sm:text-[13px] font-semibold border transition-colors ${
                   viewMode === "spec"
                     ? "bg-[#d97706] text-white border-[#d97706]"
-                    : "bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100"
+                    : "bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100"
                 }`}
               >
-                Вставить заявку списком / Excel
+                Загрузить список / Excel
               </button>
             </div>
-            <div className="text-xs font-mono text-[#475569]">
-              {loading
-                ? "Поиск в базе метизов..."
-                : "Отгрузка кратно 1 упаковке · Цены с НДС"}
-            </div>
+
+            {/* Сортировка выдачи (#14) */}
+            {viewMode === "list" && (
+              <div className="flex items-center gap-1.5 text-xs sm:text-[13px]">
+                <span className="text-slate-500 font-mono hidden sm:inline">
+                  Сортировка:
+                </span>
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as CatalogSortBy)}
+                  aria-label="Сортировка позиций"
+                  className="rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-mono text-xs sm:text-[13px] text-[#0f172a] focus:border-[#d97706] focus:outline-none"
+                >
+                  <option value="size_asc">По размеру: от меньшего (М3 → М48)</option>
+                  <option value="stock_first">Сначала Склад Ломоносов / Петергоф</option>
+                  <option value="price_asc">По цене за 1 шт. (возрастание)</option>
+                </select>
+              </div>
+            )}
           </div>
 
           {viewMode === "spec" ? (
-            <BulkSpecImporter onImportToPallet={importSpecToPallet} />
+            <BulkSpecImporter onImportToOrder={importSpecToOrder} />
           ) : viewMode === "matrix" ? (
             <SizeMatrixGrid
               key={selectedCategory}
               categorySlug={selectedCategory}
               highStrengthOnly={highStrengthOnly}
               cartQuantities={Object.fromEntries(
-                Object.entries(cart).map(([k, v]) => [k, v.packs])
+                Object.entries(cart).map(([k, v]) => [k, v.pieces])
               )}
-              onAddPack={addPack}
+              onAddPieces={addPieces}
               onSelectForAnalogs={loadAnalogsFor}
             />
           ) : (
-          <div
-            className={`space-y-2.5 transition-opacity duration-150 ${
-              loading ? "opacity-60" : "opacity-100"
-            }`}
-          >
-            {products.length === 0 ? (
-              <div className="rounded-lg bg-white border border-[#e2e8f0] p-6 sm:p-8 text-center space-y-3">
-                <div className="text-sm font-semibold text-[#0f172a]">
-                  По заданным параметрам позиции не найдены
+            <div
+              className={`space-y-2.5 transition-opacity duration-150 ${
+                loading ? "opacity-60" : "opacity-100"
+              }`}
+            >
+              {products.length === 0 ? (
+                <div className="rounded-lg bg-white border border-[#e2e8f0] p-6 sm:p-8 text-center space-y-3">
+                  <div className="text-base font-semibold text-[#0f172a]">
+                    По выбранным фильтрам позиции не найдены
+                  </div>
+                  <p className="text-sm text-[#475569]">
+                    Попробуйте сбросить фильтры или отключить ограничение «Только Склад Ломоносов / Петергоф».
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleResetAllFilters}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#d97706] hover:bg-[#b45309] text-white text-sm font-semibold transition-colors shadow-sm"
+                    >
+                      Сбросить все фильтры →
+                    </button>
+                  </div>
                 </div>
-                <p className="text-xs text-[#475569]">
-                  Попробуйте сбросить диаметр, длину или указать стандарт в формате DIN / ГОСТ.
-                </p>
-                {selectedCategory !== "all" && (
-                  <button
-                    type="button"
-                    onClick={() => handleSelectCategory("all")}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#d97706] hover:bg-[#b45309] text-white text-xs font-semibold transition-colors shadow-sm"
-                  >
-                    Показать во всех группах крепежа →
-                  </button>
-                )}
-              </div>
-            ) : (
-              products.map((item) => {
-                const inCart = cart[item.sku];
-                const isSelected = activeAnalogTarget?.sku === item.sku;
-                return (
-                  <div
-                    key={item.sku}
-                    className={`rounded-lg bg-white border p-3.5 sm:p-4 transition-all ${
-                      isSelected
-                        ? "border-[#1d4ed8] ring-1 ring-blue-500/20"
-                        : "border-[#e2e8f0] hover:border-slate-300"
-                    }`}
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      {/* Описание и параметры */}
-                      <div className="space-y-1.5 min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
-                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[#475569]">
-                            #{item.sku}
-                          </span>
-                          {item.standardCode && (
-                            <span className="px-1.5 py-0.5 rounded bg-blue-50 text-[#1d4ed8] font-semibold">
-                              {item.standardCode}
-                            </span>
-                          )}
-                          {item.isHighStrength && (
-                            <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">
-                              ВЫСОКОПРОЧ. {item.strengthClass ?? item.hardness ?? ""}
-                            </span>
-                          )}
-                          {!item.isHighStrength && item.strengthClass && (
-                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
-                              кл. {item.strengthClass}
-                            </span>
-                          )}
-                          {item.coating && (
-                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
-                              {item.coating}
-                            </span>
-                          )}
-                        </div>
+              ) : (
+                products.map((item) => {
+                  const inCart = cart[item.sku];
+                  const isSelected = activeAnalogTarget?.sku === item.sku;
+                  const piecePrice = getEffectivePiecePrice(item);
+                  const stepPcs = getDefaultPieceStep(item);
 
-                        <div className="font-semibold text-sm sm:text-[15px] text-[#0f172a] leading-snug">
-                          {item.name}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-3 text-xs text-[#475569]">
-                          {item.diameter && (
-                            <span className="font-mono">
-                              Размер:{" "}
-                              <strong className="text-[#0f172a]">
-                                {item.diameter}
-                                {item.lengthMm ? `×${item.lengthMm}` : ""}
-                              </strong>
+                  return (
+                    <div
+                      key={item.sku}
+                      className={`rounded-lg bg-white border p-3.5 sm:p-4 transition-all ${
+                        isSelected
+                          ? "border-[#1d4ed8] ring-1 ring-blue-500/20"
+                          : "border-[#e2e8f0] hover:border-slate-300"
+                      }`}
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        {/* Описание и параметры */}
+                        <div className="space-y-1.5 min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs font-mono">
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[#475569]">
+                              #{item.sku}
                             </span>
-                          )}
-                          {item.packVariants && item.packVariants.length > 1 ? (
-                            <div className="flex flex-wrap items-center gap-1 font-mono">
-                              <span className="text-[11px] text-[#475569]">Тара:</span>
-                              {item.packVariants.map((v) => {
-                                const activePackPieces =
-                                  selectedPackMap[item.sku] ?? item.packPieces;
-                                const isSel = v.packPieces === activePackPieces;
-                                const label =
-                                  v.packWeightKg > 0
-                                    ? `${v.packWeightKg} кг (${v.packPieces} шт)`
-                                    : `${v.packPieces} шт`;
-                                return (
-                                  <button
-                                    key={v.packPieces}
-                                    type="button"
-                                    onClick={() =>
-                                      setSelectedPackMap((prev) => ({
-                                        ...prev,
-                                        [item.sku]: v.packPieces,
-                                      }))
-                                    }
-                                    className={`px-1.5 py-0.5 rounded text-[11px] border transition-colors ${
-                                      isSel
-                                        ? "bg-[#0f172a] text-white border-[#0f172a] font-semibold"
-                                        : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400"
-                                    }`}
-                                  >
-                                    {label}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          ) : (
-                            <span className="font-mono">
-                              Тара:{" "}
-                              <strong className="text-[#0f172a]">
-                                {item.packPieces} шт
-                              </strong>
-                              {item.packWeightKg > 0
-                                ? ` · ${item.packWeightKg} кг`
-                                : ""}
-                            </span>
-                          )}
-                          {item.lomonosovQty > 0 && (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono text-[11px]">
-                              Склад Ломоносов: {item.lomonosovQty.toLocaleString("ru-RU")} шт.
-                            </span>
-                          )}
-                          {item.remoteInStock && (
-                            <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 font-mono text-[11px]">
-                              Удаленный склад: в наличии (1–3 дн.)
-                            </span>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => loadAnalogsFor(item)}
-                            className="text-[#1d4ed8] hover:underline font-medium inline-flex items-center gap-1"
-                          >
-                            Подобрать аналоги
-                            {item.analogCodes.length > 0
-                              ? ` (${item.analogCodes.length})`
-                              : ""}
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Цена за 1 шт. (Гибрид 1Б) и кнопка в паллету */}
-                      <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 border-t sm:border-t-0 pt-2.5 sm:pt-0 border-slate-100">
-                        <div className="text-left sm:text-right">
-                          {(() => {
-                            const activeItem = resolveSelectedProduct(item);
-                            return (
-                              <>
-                                <div className="font-mono font-bold text-base sm:text-lg text-[#0f172a] tabular-nums">
-                                  {formatRub(activeItem.pricePerPieceRub)} ₽{" "}
-                                  <span className="text-xs font-normal text-[#475569]">
-                                    / шт.
-                                  </span>
-                                </div>
-                                <div className="text-[11px] font-mono text-[#475569] tabular-nums">
-                                  Тара {activeItem.packPieces} шт: {formatRub(activeItem.pricePerPackRub)} ₽
-                                  {activeItem.pricePerKgRub > 0
-                                    ? ` · ${activeItem.pricePerKgRub.toFixed(0)} ₽/кг`
-                                    : ""}
-                                </div>
-                              </>
-                            );
-                          })()}
-                        </div>
-
-                        {inCart ? (
-                          <div className="flex flex-col items-end gap-1.5">
-                            <div className="inline-flex items-center rounded-md border border-[#d97706] bg-amber-50">
-                              <button
-                                type="button"
-                                onClick={() => addPack(item, -1)}
-                                className="px-2.5 py-1.5 font-mono font-bold text-amber-800 hover:bg-amber-100"
-                              >
-                                −
-                              </button>
-                              <input
-                                type="number"
-                                inputMode="numeric"
-                                min={1}
-                                value={inCart.packs}
-                                onChange={(e) => {
-                                  const v = Number.parseInt(e.target.value, 10);
-                                  if (Number.isFinite(v)) setPackCount(item, v);
-                                }}
-                                aria-label="Количество упаковок"
-                                className="w-12 text-center bg-transparent font-mono text-xs font-bold text-[#0f172a] tabular-nums focus:outline-none"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => addPack(item, 1)}
-                                className="px-2.5 py-1.5 font-mono font-bold text-amber-800 hover:bg-amber-100"
-                              >
-                                +
-                              </button>
-                            </div>
-                            <div className="flex items-center gap-1 text-[10px] font-mono">
-                              <button
-                                type="button"
-                                onClick={() => addPack(item, 5)}
-                                className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-amber-100 text-slate-700 border border-slate-200"
-                              >
-                                +5 уп
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => addPack(item, 10)}
-                                className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-amber-100 text-slate-700 border border-slate-200"
-                              >
-                                +10 уп
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => addPack(item, 1)}
-                            className="px-3.5 py-2 rounded-md bg-[#d97706] hover:bg-[#b45309] text-white text-xs font-semibold transition-colors shadow-sm whitespace-nowrap"
-                          >
-                            + 1 уп. в заказ
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Inline-блок аналогов прямо внутри карточки товара */}
-                    {expandedAnalogSku === item.sku && (
-                      <div className="mt-3 pt-3 border-t border-slate-200 bg-slate-50/80 -mx-3.5 sm:-mx-4 px-3.5 sm:px-4 pb-1 rounded-b-lg">
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <div className="text-xs font-mono font-semibold text-[#0f172a]">
-                            Применимые аналоги {item.standardCode ? `для ${item.standardCode}` : ""}
-                            {item.analogCodes.length > 0 && (
-                              <span className="text-[#1d4ed8] font-normal ml-1.5">
-                                ({item.analogCodes.join(" · ")})
+                            {item.standardCode && (
+                              <span className="px-2 py-0.5 rounded bg-blue-50 text-[#1d4ed8] font-semibold">
+                                {item.standardCode}
+                              </span>
+                            )}
+                            {item.isHighStrength && (
+                              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">
+                                ВЫСОКОПРОЧ. {item.strengthClass ?? item.hardness ?? ""}
+                              </span>
+                            )}
+                            {!item.isHighStrength && item.strengthClass && (
+                              <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                                кл. {item.strengthClass}
+                              </span>
+                            )}
+                            {item.material && item.material !== "Сталь" && (
+                              <span className="px-2 py-0.5 rounded bg-cyan-50 text-cyan-800 border border-cyan-200">
+                                {item.material}
+                              </span>
+                            )}
+                            {item.coating && (
+                              <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                                {item.coating}
                               </span>
                             )}
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => setExpandedAnalogSku(null)}
-                            className="text-xs font-mono text-slate-500 hover:text-slate-800 px-1.5 py-0.5"
+
+                          <Link
+                            href={`/product/${item.slug}`}
+                            className="block font-semibold text-[15px] sm:text-base text-[#0f172a] hover:text-[#1d4ed8] leading-snug"
                           >
-                            Свернуть ✕
-                          </button>
+                            {item.name}
+                          </Link>
+
+                          <div className="flex flex-wrap items-center gap-2.5 text-xs sm:text-[13px] text-[#475569]">
+                            {item.diameter && (
+                              <span className="font-mono">
+                                Размер:{" "}
+                                <strong className="text-[#0f172a]">
+                                  {item.diameter}
+                                  {item.lengthMm ? `×${item.lengthMm}` : ""}
+                                </strong>
+                              </span>
+                            )}
+                            {item.lomonosovQty > 0 && (
+                              <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono text-xs font-semibold">
+                                Склад Ломоносов / Петергоф:{" "}
+                                {item.lomonosovQty.toLocaleString("ru-RU")} шт.
+                              </span>
+                            )}
+                            {item.remoteInStock && (
+                              <span className="px-2 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 font-mono text-xs">
+                                Удалённый склад (1–2 дн.):{" "}
+                                {item.remoteStockLabel || "в наличии"}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => loadAnalogsFor(item)}
+                              className="text-[#1d4ed8] hover:underline font-medium inline-flex items-center gap-1"
+                            >
+                              Аналоги DIN/ГОСТ
+                              {item.analogCodes.length > 0
+                                ? ` (${item.analogCodes.length})`
+                                : ""}
+                            </button>
+                          </div>
                         </div>
-                        {loadingAnalogs ? (
-                          <div className="text-xs font-mono text-slate-500 py-2">
-                            Поиск применимых аналогов...
+
+                        {/* Цена за 1 шт. и штучный ввод в «Ваш заказ» (#7, #15, #23) */}
+                        <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 border-t sm:border-t-0 pt-2.5 sm:pt-0 border-slate-100">
+                          <div className="text-left sm:text-right">
+                            <div className="font-mono font-bold text-base sm:text-lg text-[#0f172a] tabular-nums">
+                              {formatRub(piecePrice)} ₽{" "}
+                              <span className="text-xs font-normal text-[#475569]">
+                                / шт.
+                              </span>
+                            </div>
+                            <div className="text-[11px] font-mono text-[#475569] tabular-nums">
+                              с НДС 22%
+                              {item.weightPer1000Kg > 0
+                                ? ` · 1000 шт = ${item.weightPer1000Kg} кг`
+                                : ""}
+                            </div>
                           </div>
-                        ) : analogs.length === 0 ? (
-                          <div className="text-xs text-slate-500 py-2">
-                            Точных замен того же размера в этой группе не найдено.
-                          </div>
-                        ) : (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            {analogs.map((an) => {
-                              const anInCart = cart[an.sku];
-                              return (
-                                <div
-                                  key={an.sku}
-                                  className="rounded-md bg-white border border-slate-200 p-2.5 flex items-center justify-between gap-2"
+
+                          {inCart ? (
+                            <div className="flex flex-col items-end gap-1">
+                              <div className="inline-flex items-center rounded-md border border-[#d97706] bg-amber-50">
+                                <button
+                                  type="button"
+                                  onClick={() => addPieces(item, -stepPcs)}
+                                  className="px-2.5 py-1.5 font-mono font-bold text-amber-800 hover:bg-amber-100"
                                 >
-                                  <div className="min-w-0 flex-1">
-                                    <div className="text-xs font-semibold text-[#0f172a] truncate">
-                                      {an.name}
-                                    </div>
-                                    <div className="text-[11px] font-mono text-[#475569] tabular-nums">
-                                      {formatRub(an.pricePerPieceRub)} ₽/шт ·{" "}
-                                      {formatRub(an.pricePerPackRub)} ₽/уп ({an.packPieces} шт)
-                                    </div>
-                                  </div>
-                                  {anInCart ? (
-                                    <span className="shrink-0 px-2 py-1 rounded bg-amber-100 text-amber-800 font-mono text-[11px] font-bold">
-                                      {anInCart.packs} уп.
-                                    </span>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={() => addPack(an, 1)}
-                                      className="shrink-0 px-2.5 py-1.5 rounded bg-[#d97706] hover:bg-[#b45309] text-white font-mono text-[11px] font-semibold"
-                                    >
-                                      + 1 уп
-                                    </button>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
+                                  −
+                                </button>
+                                <input
+                                  type="number"
+                                  inputMode="numeric"
+                                  min={1}
+                                  value={inCart.pieces}
+                                  onChange={(e) => {
+                                    const v = Number.parseInt(e.target.value, 10);
+                                    if (Number.isFinite(v)) setPieceCount(item, v);
+                                  }}
+                                  aria-label="Количество штук"
+                                  className="w-16 text-center bg-transparent font-mono text-xs sm:text-[13px] font-bold text-[#0f172a] tabular-nums focus:outline-none"
+                                />
+                                <span className="pr-1.5 font-mono text-[11px] text-amber-900">
+                                  шт
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => addPieces(item, stepPcs)}
+                                  className="px-2.5 py-1.5 font-mono font-bold text-amber-800 hover:bg-amber-100"
+                                >
+                                  +
+                                </button>
+                              </div>
+                              <div className="flex items-center gap-1 text-[10px] font-mono">
+                                {[100, 500, 1000].map((addN) => (
+                                  <button
+                                    key={addN}
+                                    type="button"
+                                    onClick={() => addPieces(item, addN)}
+                                    className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-amber-100 text-slate-700 border border-slate-200"
+                                  >
+                                    +{addN}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => addPieces(item, stepPcs)}
+                              className="px-3.5 py-2 rounded-md bg-[#d97706] hover:bg-[#b45309] text-white text-xs sm:text-[13px] font-semibold transition-colors shadow-sm whitespace-nowrap"
+                            >
+                              + В заказ ({stepPcs} шт.)
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </div>
+
+                      {/* Inline-блок применимых аналогов прямо внутри карточки */}
+                      {expandedAnalogSku === item.sku && (
+                        <div className="mt-3 pt-3 border-t border-slate-200 bg-slate-50/80 -mx-3.5 sm:-mx-4 px-3.5 sm:px-4 pb-1 rounded-b-lg">
+                          <div className="flex items-center justify-between gap-2 mb-2">
+                            <div className="text-xs font-mono font-semibold text-[#0f172a]">
+                              Применимые аналоги{" "}
+                              {item.standardCode ? `для ${item.standardCode}` : ""}
+                              {item.analogCodes.length > 0 && (
+                                <span className="text-[#1d4ed8] font-normal ml-1.5">
+                                  ({item.analogCodes.join(" · ")})
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setExpandedAnalogSku(null)}
+                              className="text-xs font-mono text-slate-500 hover:text-slate-800 px-1.5 py-0.5"
+                            >
+                              Свернуть ✕
+                            </button>
+                          </div>
+                          {loadingAnalogs ? (
+                            <div className="text-xs font-mono text-slate-500 py-2">
+                              Поиск применимых аналогов...
+                            </div>
+                          ) : analogs.length === 0 ? (
+                            <div className="text-xs text-slate-500 py-2">
+                              Точных конструктивных аналогов этого размера в наличии не найдено.
+                            </div>
+                          ) : (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {analogs.map((an) => {
+                                const anInCart = cart[an.sku];
+                                const anPiecePrice = getEffectivePiecePrice(an);
+                                const anStep = getDefaultPieceStep(an);
+                                return (
+                                  <div
+                                    key={an.sku}
+                                    className="rounded-md bg-white border border-slate-200 p-2.5 flex items-center justify-between gap-2"
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <div className="text-xs font-semibold text-[#0f172a] truncate">
+                                        {an.name}
+                                      </div>
+                                      <div className="text-[11px] font-mono text-[#475569] tabular-nums">
+                                        {formatRub(anPiecePrice)} ₽ / шт.
+                                        {an.lomonosovQty > 0
+                                          ? ` · Ломоносов: ${an.lomonosovQty.toLocaleString("ru-RU")} шт.`
+                                          : ""}
+                                      </div>
+                                    </div>
+                                    {anInCart ? (
+                                      <span className="shrink-0 px-2 py-1 rounded bg-amber-100 text-amber-800 font-mono text-[11px] font-bold">
+                                        {anInCart.pieces.toLocaleString("ru-RU")} шт.
+                                      </span>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => addPieces(an, anStep)}
+                                        className="shrink-0 px-2.5 py-1.5 rounded bg-[#d97706] hover:bg-[#b45309] text-white font-mono text-[11px] font-semibold"
+                                      >
+                                        +{anStep} шт
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
           )}
         </div>
 
-        {/* Правая колонка: Чертеж + Аналоги + Паллета отгрузки */}
-        <aside className="lg:col-span-4 space-y-5">
-          {/* Блок Паллета отгрузки (Корзина B2B) */}
+        {/* ПРАВАЯ КОЛОНКА: «Ваш заказ» (#23) + Компактный чертеж и Условия доставки (#21) */}
+        <aside className="lg:col-span-3 space-y-4">
           <div className="rounded-xl bg-[#0f172a] text-white border border-slate-800 p-4 shadow-md sticky top-4 space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div className="font-bold text-sm tracking-wide uppercase font-mono">
-                Паллета отгрузки
+                Ваш заказ
               </div>
               <span
                 className={`px-2 py-0.5 rounded text-[11px] font-mono font-semibold ${
@@ -1466,14 +1778,14 @@ export default function CaliperTerminal({
                     : "bg-amber-500/20 text-amber-300 border border-amber-500/40"
                 }`}
               >
-                {cartSummary.isReady ? "ПОРОГ ПРОЙДЕН" : "МИНИМУМ 30 000 ₽"}
+                {cartSummary.isReady ? "ГОТОВ К СЧЁТУ" : "ОПТ ОТ 30 000 ₽"}
               </span>
             </div>
 
             {/* Прогресс-бар до 30 000 ₽ */}
             <div>
               <div className="flex justify-between text-xs font-mono mb-1 tabular-nums">
-                <span className="text-slate-300">
+                <span className="text-slate-200 font-semibold">
                   Сумма: {formatRub(cartSummary.totalRub)} ₽
                 </span>
                 <span className="text-amber-400">{cartSummary.progressPct}%</span>
@@ -1488,18 +1800,18 @@ export default function CaliperTerminal({
               </div>
               {!cartSummary.isReady && (
                 <div className="text-[11px] text-slate-400 mt-1 font-mono tabular-nums">
-                  До минимального опта осталось:{" "}
+                  До минимального счёта осталось:{" "}
                   {formatRub(cartSummary.missingRub)} ₽
                 </div>
               )}
             </div>
 
-            {/* Сводка веса и упаковок */}
-            <div className="grid grid-cols-3 gap-2 text-center bg-[#1e293b] rounded-lg p-2.5 border border-slate-700 font-mono">
+            {/* Сводка позиций, штук и веса */}
+            <div className="grid grid-cols-3 gap-1.5 text-center bg-[#1e293b] rounded-lg p-2.5 border border-slate-700 font-mono">
               <div>
-                <div className="text-[10px] text-slate-400">УПАКОВОК</div>
+                <div className="text-[10px] text-slate-400">ПОЗИЦИЙ</div>
                 <div className="text-sm font-bold tabular-nums">
-                  {cartSummary.totalPacks}
+                  {cartSummary.positionsCount}
                 </div>
               </div>
               <div>
@@ -1516,32 +1828,45 @@ export default function CaliperTerminal({
               </div>
             </div>
 
-            {/* Список позиций в паллете */}
+            {/* Список позиций в заказе */}
             {cartSummary.items.length > 0 && (
-              <div className="max-h-44 overflow-y-auto space-y-2 pr-1">
-                {cartSummary.items.map(({ product, packs }) => (
-                  <div
-                    key={product.sku}
-                    className="flex items-center justify-between gap-2 text-xs bg-[#1e293b]/70 rounded p-2"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate font-medium text-slate-100">
-                        {product.name}
-                      </div>
-                      <div className="text-[11px] font-mono text-slate-400 tabular-nums">
-                        {packs} уп. × {formatRub(product.pricePerPackRub)} ₽
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => addPack(product, -packs)}
-                      className="text-slate-400 hover:text-red-400 px-1.5"
-                      title="Убрать"
+              <div className="max-h-52 overflow-y-auto space-y-2 pr-1">
+                {cartSummary.items.map(({ product, pieces }) => {
+                  const pPrice = getEffectivePiecePrice(product);
+                  return (
+                    <div
+                      key={product.sku}
+                      className="flex items-center justify-between gap-2 text-xs bg-[#1e293b]/80 rounded p-2"
                     >
-                      ✕
-                    </button>
-                  </div>
-                ))}
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-medium text-slate-100">
+                          {product.name}
+                        </div>
+                        <div className="flex items-center gap-1.5 mt-1 font-mono text-[11px] text-slate-300 tabular-nums">
+                          <input
+                            type="number"
+                            min={1}
+                            value={pieces}
+                            onChange={(e) => {
+                              const v = Number.parseInt(e.target.value, 10);
+                              if (Number.isFinite(v)) setPieceCount(product, v);
+                            }}
+                            className="w-16 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-white text-center font-bold"
+                          />
+                          <span>шт. = {formatRub(pPrice * pieces)} ₽</span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPieceCount(product, 0)}
+                        className="text-slate-400 hover:text-red-400 px-1.5"
+                        title="Удалить из заказа"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
 
@@ -1568,14 +1893,14 @@ export default function CaliperTerminal({
 
             <div className="space-y-1.5 pt-1">
               <div className="text-[11px] font-mono text-slate-400 text-center">
-                Или отправить заявку в мессенджер:
+                Или отправить заказ в мессенджер:
               </div>
               <div className="grid grid-cols-3 gap-1.5 text-xs font-mono">
                 <a
                   href={messengerLinks.telegram}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={handleTelegramPalletClick}
+                  onClick={handleTelegramOrderClick}
                   className="py-1.5 rounded bg-sky-600/20 hover:bg-sky-600/40 text-sky-300 border border-sky-500/30 text-center transition-colors"
                 >
                   {tgLoading ? "..." : "Telegram"}
@@ -1600,7 +1925,7 @@ export default function CaliperTerminal({
               </div>
               {maxCopiedToast && (
                 <div className="text-[11px] font-mono text-indigo-300 text-center bg-indigo-950/60 border border-indigo-500/30 rounded py-1 px-2">
-                  Заявка скопирована в буфер — нажмите «Вставить» (Ctrl+V) в чате MAX
+                  Заказ скопирован в буфер — вставьте (Ctrl+V) в чате MAX
                 </div>
               )}
             </div>
@@ -1615,12 +1940,9 @@ export default function CaliperTerminal({
               />
             )}
 
-            {/* Блок чертежа ELAR.GROUP и аналогов */}
+            {/* Компактная инженерная схема и блок условий отгрузки (#21) */}
             <div className="pt-3 border-t border-slate-800 space-y-3">
-              <div className="text-xs font-mono text-slate-400 uppercase">
-                Инженерная схема & Аналоги
-              </div>
-              <div className="rounded-lg overflow-hidden border border-slate-700 bg-[#0f172a] aspect-[4/3] flex items-center justify-center">
+              <div className="rounded-lg overflow-hidden border border-slate-700 bg-[#0f172a] aspect-[16/10] flex items-center justify-center">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={activeBlueprint}
@@ -1633,64 +1955,37 @@ export default function CaliperTerminal({
                 />
               </div>
 
-              {activeAnalogTarget && (
-                <div className="space-y-2">
-                  <div className="text-xs text-slate-300">
-                    Аналоги для{" "}
-                    <span className="font-mono text-amber-400">
-                      #{activeAnalogTarget.sku}
-                    </span>
-                    {activeAnalogTarget.analogCodes.length > 0 && (
-                      <div className="text-[11px] font-mono text-blue-300 mt-0.5">
-                        Стандарты: {activeAnalogTarget.analogCodes.join(" · ")}
-                      </div>
-                    )}
-                  </div>
-
-                  {loadingAnalogs ? (
-                    <div className="text-xs font-mono text-slate-400">
-                      Поиск применимых аналогов...
-                    </div>
-                  ) : analogs.length > 0 ? (
-                    <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1">
-                      {analogs.map((an) => (
-                        <div
-                          key={an.sku}
-                          className="rounded bg-[#1e293b] border border-slate-700 p-2 text-xs flex items-center justify-between gap-2"
-                        >
-                          <div className="min-w-0">
-                            <div className="truncate text-slate-100 font-medium">
-                              {an.name}
-                            </div>
-                            <div className="text-[11px] font-mono text-slate-400 tabular-nums">
-                              {formatRub(an.pricePerPackRub)} ₽/уп ({an.packPieces} шт)
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => addPack(an, 1)}
-                            className="shrink-0 px-2 py-1 rounded bg-[#d97706] hover:bg-[#b45309] text-white font-mono text-[11px]"
-                          >
-                            +1 уп
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="text-[11px] text-slate-400">
-                      Нажмите «Подобрать аналоги» у нужной позиции для сравнения замен.
-                    </div>
-                  )}
+              <div className="rounded-lg bg-[#1e293b]/70 border border-slate-700/80 p-3 space-y-1.5 text-xs text-slate-300">
+                <div className="font-mono font-bold text-amber-400 uppercase text-[11px]">
+                  Отгрузка и доставка B2B
                 </div>
-              )}
+                <div>• Только ЮЛ и ИП · безнал с НДС 22% (УПД / ЭДО)</div>
+                <div>• Склад самовывоза: Ломоносов / Петергоф</div>
+                <div>• Отправка ТК по СПб, Москве и всей России</div>
+                <div className="text-[11px] text-slate-400 pt-0.5">
+                  По отдельным позициям удалённого склада менеджер при выставлении счёта может согласовать кратность заводской коробки.
+                </div>
+                <div className="pt-1 flex flex-wrap gap-3 font-mono text-[11px]">
+                  <Link
+                    href="/about#delivery"
+                    className="text-sky-300 hover:underline"
+                  >
+                    Подробнее о доставке →
+                  </Link>
+                  <Link href="/contacts" className="text-slate-300 hover:underline">
+                    Реквизиты →
+                  </Link>
+                </div>
+              </div>
             </div>
           </div>
         </aside>
       </main>
 
       <SiteFooter />
-      {/* Фиксированная нижняя панель заказа на смартфоне */}
-      {cartSummary.totalPacks > 0 && (
+
+      {/* Фиксированная нижняя панель «Ваш заказ» на смартфоне */}
+      {cartSummary.totalPieces > 0 && (
         <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0f172a] text-white border-t border-slate-700 px-3 py-2.5 shadow-2xl">
           <div className="flex items-center justify-between gap-2">
             <button
@@ -1713,14 +2008,17 @@ export default function CaliperTerminal({
                 </span>
               </div>
               <div className="text-[11px] font-mono text-slate-400 truncate">
-                {cartSummary.totalPacks} уп. · {cartSummary.totalWeightKg.toFixed(1)} кг
-                {!cartSummary.isReady ? ` · ещё ${formatRub(cartSummary.missingRub)} ₽` : ""}
+                {cartSummary.positionsCount} поз. ·{" "}
+                {cartSummary.totalPieces.toLocaleString("ru-RU")} шт. ·{" "}
+                {cartSummary.totalWeightKg.toFixed(1)} кг
               </div>
             </button>
             <button
               type="button"
               onClick={() =>
-                cartSummary.isReady ? setCheckoutNotice(true) : setMobileCartOpen(true)
+                cartSummary.isReady
+                  ? setCheckoutNotice(true)
+                  : setMobileCartOpen(true)
               }
               className={`shrink-0 px-3.5 py-2 rounded-lg font-semibold text-xs transition-colors ${
                 cartSummary.isReady
@@ -1728,18 +2026,20 @@ export default function CaliperTerminal({
                   : "bg-[#d97706] text-white"
               }`}
             >
-              {cartSummary.isReady ? "Счёт по ИНН →" : "Паллета ↑"}
+              {cartSummary.isReady ? "Счёт по ИНН →" : "Ваш заказ ↑"}
             </button>
           </div>
         </div>
       )}
-      {/* Выезжающая шторка Паллеты отгрузки для мобильных */}
+
+      {/* Выезжающая шторка «Ваш заказ» для мобильных */}
       {mobileCartOpen && (
         <div className="lg:hidden fixed inset-0 z-50 bg-black/60 flex items-end">
           <div className="w-full bg-[#0f172a] text-white rounded-t-2xl border-t border-slate-700 p-4 max-h-[85vh] overflow-y-auto space-y-4">
             <div className="flex items-center justify-between">
               <div className="font-mono font-bold text-sm uppercase">
-                Паллета отгрузки ({cartSummary.totalPacks} уп.)
+                Ваш заказ ({cartSummary.positionsCount} поз. ·{" "}
+                {cartSummary.totalPieces.toLocaleString("ru-RU")} шт.)
               </div>
               <button
                 type="button"
@@ -1751,45 +2051,49 @@ export default function CaliperTerminal({
             </div>
 
             <div className="space-y-2 max-h-60 overflow-y-auto">
-              {cartSummary.items.map(({ product, packs }) => (
-                <div
-                  key={product.sku}
-                  className="flex items-center justify-between gap-2 text-xs bg-[#1e293b] rounded-lg p-2.5"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium text-slate-100">
-                      {product.name}
+              {cartSummary.items.map(({ product, pieces }) => {
+                const pPrice = getEffectivePiecePrice(product);
+                const step = getDefaultPieceStep(product);
+                return (
+                  <div
+                    key={product.sku}
+                    className="flex items-center justify-between gap-2 text-xs bg-[#1e293b] rounded-lg p-2.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium text-slate-100">
+                        {product.name}
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-400 tabular-nums">
+                        {pieces.toLocaleString("ru-RU")} шт. ×{" "}
+                        {formatRub(pPrice)} ₽ = {formatRub(pieces * pPrice)} ₽
+                      </div>
                     </div>
-                    <div className="text-[11px] font-mono text-slate-400 tabular-nums">
-                      {packs} уп. × {formatRub(product.pricePerPackRub)} ₽ ={" "}
-                      {formatRub(packs * product.pricePerPackRub)} ₽
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => addPieces(product, -step)}
+                        className="px-2 py-1 rounded bg-slate-700 font-mono font-bold"
+                      >
+                        −
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => addPieces(product, step)}
+                        className="px-2 py-1 rounded bg-slate-700 font-mono font-bold"
+                      >
+                        +
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPieceCount(product, 0)}
+                        className="px-2 py-1 text-red-400"
+                      >
+                        ✕
+                      </button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => addPack(product, -1)}
-                      className="px-2 py-1 rounded bg-slate-700 font-mono font-bold"
-                    >
-                      −
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => addPack(product, 1)}
-                      className="px-2 py-1 rounded bg-slate-700 font-mono font-bold"
-                    >
-                      +
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => addPack(product, -packs)}
-                      className="px-2 py-1 text-red-400"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <button
@@ -1815,7 +2119,7 @@ export default function CaliperTerminal({
                 href={messengerLinks.telegram}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={handleTelegramPalletClick}
+                onClick={handleTelegramOrderClick}
                 className="py-2 rounded bg-sky-600/20 text-sky-300 border border-sky-500/30 text-center"
               >
                 {tgLoading ? "..." : "Telegram"}

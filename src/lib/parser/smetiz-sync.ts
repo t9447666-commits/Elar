@@ -215,6 +215,12 @@ export async function runSmetizSync(options?: {
     FROM products WHERE sku = ?
   `);
 
+  const selectExistingByCanonicalName = db.prepare(`
+    SELECT id, sku, benchmark_price_rub, discount_percent
+    FROM products WHERE LOWER(name) = LOWER(?) AND is_active = 1
+    ORDER BY id ASC LIMIT 1
+  `);
+
   const upsertSupplierMap = db.prepare(`
     INSERT INTO supplier_sku_map (product_id, supplier_code, supplier_sku, supplier_raw_name, updated_at)
     VALUES (?, 'smetiz', ?, ?, datetime('now'))
@@ -395,6 +401,9 @@ export async function runSmetizSync(options?: {
             | { id: number; sku: string; benchmark_price_rub: number; discount_percent: number }
             | undefined) ??
           (selectExistingProduct.get(item.sku) as
+            | { id: number; sku: string; benchmark_price_rub: number; discount_percent: number }
+            | undefined) ??
+          (selectExistingByCanonicalName.get(canon.canonicalName) as
             | { id: number; sku: string; benchmark_price_rub: number; discount_percent: number }
             | undefined);
 

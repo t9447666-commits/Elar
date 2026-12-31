@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db";
 
 interface ShareInputItem {
   sku?: string;
+  pieces?: number;
   packs?: number;
 }
 
@@ -12,7 +13,9 @@ interface ProductRow {
   name: string;
   packPieces: number;
   packWeightKg: number;
+  weightPer1000Kg: number;
   pricePerPackRub: number;
+  pricePerPieceRub: number;
   managerDiscountPercent: number;
 }
 
@@ -22,10 +25,10 @@ export async function POST(req: Request) {
       items?: ShareInputItem[];
     };
 
-    const rawItems = Array.isArray(body.items) ? body.items.slice(0, 50) : [];
+    const rawItems = Array.isArray(body.items) ? body.items.slice(0, 80) : [];
     if (rawItems.length === 0) {
       return NextResponse.json(
-        { error: "Корзина пуста" },
+        { error: "Ваш заказ пуст" },
         { status: 400 }
       );
     }
@@ -37,7 +40,9 @@ export async function POST(req: Request) {
          name,
          pack_pieces AS packPieces,
          pack_weight_kg AS packWeightKg,
+         weight_per_1000_kg AS weightPer1000Kg,
          price_per_pack_rub AS pricePerPackRub,
+         price_per_piece_rub AS pricePerPieceRub,
          manager_discount_percent AS managerDiscountPercent
        FROM products
        WHERE sku = ? AND is_active = 1 AND is_frozen = 0 AND price_per_pack_rub > 0
@@ -47,9 +52,12 @@ export async function POST(req: Request) {
     const verifiedItems: Array<{
       sku: string;
       name: string;
+      pieces: number;
       packs: number;
       packPieces: number;
+      pieceWeightKg: number;
       packWeightKg: number;
+      pricePerPieceRub: number;
       pricePerPackRub: number;
     }> = [];
     let totalRub = 0;
@@ -57,34 +65,53 @@ export async function POST(req: Request) {
 
     for (const raw of rawItems) {
       const sku = typeof raw.sku === "string" ? raw.sku.trim() : "";
-      const packs = Math.floor(Number(raw.packs) || 0);
-      if (!sku || packs < 1 || packs > 100000) continue;
+      if (!sku) continue;
 
       const prod = findProd.get(sku) as ProductRow | undefined;
       if (!prod) continue;
 
+      const safePackPieces = Math.max(1, prod.packPieces || 1);
+      const pieces =
+        typeof raw.pieces === "number" && Number.isFinite(raw.pieces) && raw.pieces > 0
+          ? Math.floor(raw.pieces)
+          : Math.floor((Number(raw.packs) || 0) * safePackPieces);
+
+      if (pieces < 1 || pieces > 50_000_000) continue;
+
       const discount = Math.min(Math.max(Number(prod.managerDiscountPercent) || 0, 0), 40);
-      const effectivePrice = Number(
-        (prod.pricePerPackRub * (1 - discount / 100)).toFixed(2)
-      );
-      const weightKg = Number(prod.packWeightKg) || 0;
+      const factor = 1 - discount / 100;
+      const basePiecePrice =
+        prod.pricePerPieceRub > 0
+          ? prod.pricePerPieceRub
+          : prod.pricePerPackRub / safePackPieces;
+      const effectivePiecePrice = Number((basePiecePrice * factor).toFixed(4));
+      const effectivePackPrice = Number((prod.pricePerPackRub * factor).toFixed(2));
+      const pieceWeightKg =
+        prod.weightPer1000Kg > 0
+          ? prod.weightPer1000Kg / 1000
+          : prod.packWeightKg > 0
+            ? prod.packWeightKg / safePackPieces
+            : 0;
 
       verifiedItems.push({
         sku: prod.sku,
         name: prod.name,
-        packs,
-        packPieces: prod.packPieces,
-        packWeightKg: weightKg,
-        pricePerPackRub: effectivePrice,
+        pieces,
+        packs: Math.max(1, Math.ceil(pieces / safePackPieces)),
+        packPieces: safePackPieces,
+        pieceWeightKg,
+        packWeightKg: Number(prod.packWeightKg) || 0,
+        pricePerPieceRub: effectivePiecePrice,
+        pricePerPackRub: effectivePackPrice,
       });
 
-      totalRub += effectivePrice * packs;
-      totalWeightKg += weightKg * packs;
+      totalRub += effectivePiecePrice * pieces;
+      totalWeightKg += pieceWeightKg * pieces;
     }
 
     if (verifiedItems.length === 0) {
       return NextResponse.json(
-        { error: "Нет доступных товаров для сохранения паллеты" },
+        { error: "Нет доступных товаров для сохранения заказа" },
         { status: 400 }
       );
     }

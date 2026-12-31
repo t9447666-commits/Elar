@@ -11,8 +11,8 @@ import type {
 } from "@/lib/matcher/spec-matcher";
 
 interface BulkSpecImporterProps {
-  onImportToPallet: (
-    entries: Array<{ product: PublicProductDTO; packs: number }>
+  onImportToOrder: (
+    entries: Array<{ product: PublicProductDTO; pieces: number }>
   ) => void;
 }
 
@@ -30,14 +30,27 @@ function formatRub(val: number): string {
   }).format(val);
 }
 
+function getEffectivePiecePrice(p: PublicProductDTO): number {
+  return p.pricePerPieceRub > 0
+    ? p.pricePerPieceRub
+    : p.pricePerPackRub / Math.max(1, p.packPieces || 1);
+}
+
+function getEffectivePieceWeightKg(p: PublicProductDTO): number {
+  if (p.pieceWeightKg > 0) return p.pieceWeightKg;
+  if (p.weightPer1000Kg > 0) return p.weightPer1000Kg / 1000;
+  if (p.packWeightKg > 0) return p.packWeightKg / Math.max(1, p.packPieces || 1);
+  return 0;
+}
+
 export default function BulkSpecImporter({
-  onImportToPallet,
+  onImportToOrder,
 }: BulkSpecImporterProps) {
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SpecMatchSummary | null>(null);
-  const [packOverrides, setPackOverrides] = useState<Record<number, number>>({});
+  const [pieceOverrides, setPieceOverrides] = useState<Record<number, number>>({});
   const [productOverrides, setProductOverrides] = useState<
     Record<number, PublicProductDTO>
   >({});
@@ -60,7 +73,7 @@ export default function BulkSpecImporter({
         return;
       }
       setResult(data);
-      setPackOverrides({});
+      setPieceOverrides({});
       setProductOverrides({});
       reachYmGoal("spec_import", { itemsCount: data.items?.length ?? 0 });
     } catch {
@@ -118,49 +131,49 @@ export default function BulkSpecImporter({
     return productOverrides[item.lineNumber] ?? item.matchedProduct;
   }
 
-  function getActivePacks(item: MatchedSpecItem): number {
-    return packOverrides[item.lineNumber] ?? item.recommendedPacks;
+  function getActivePieces(item: MatchedSpecItem): number {
+    return pieceOverrides[item.lineNumber] ?? item.resultingPieces;
   }
 
-  function handleSendAllToPallet() {
+  function handleSendAllToOrder() {
     if (!result) return;
-    const entries: Array<{ product: PublicProductDTO; packs: number }> = [];
+    const entries: Array<{ product: PublicProductDTO; pieces: number }> = [];
     for (const item of result.items) {
       const prod = getActiveProduct(item);
-      const packs = getActivePacks(item);
-      if (prod && packs > 0) {
-        entries.push({ product: prod, packs });
+      const pieces = getActivePieces(item);
+      if (prod && pieces > 0) {
+        entries.push({ product: prod, pieces });
       }
     }
     if (entries.length > 0) {
-      onImportToPallet(entries);
+      onImportToOrder(entries);
       setImportedBanner(true);
     }
   }
 
   const computedTotals = React.useMemo(() => {
-    if (!result) return { packs: 0, weightKg: 0, rub: 0, count: 0 };
-    let packs = 0;
+    if (!result) return { pieces: 0, weightKg: 0, rub: 0, count: 0 };
+    let pieces = 0;
     let weightKg = 0;
     let rub = 0;
     let count = 0;
     for (const item of result.items) {
       const prod = productOverrides[item.lineNumber] ?? item.matchedProduct;
-      const p = packOverrides[item.lineNumber] ?? item.recommendedPacks;
-      if (prod && p > 0) {
+      const pcs = pieceOverrides[item.lineNumber] ?? item.resultingPieces;
+      if (prod && pcs > 0) {
         count += 1;
-        packs += p;
-        weightKg += prod.packWeightKg * p;
-        rub += prod.pricePerPackRub * p;
+        pieces += pcs;
+        weightKg += getEffectivePieceWeightKg(prod) * pcs;
+        rub += getEffectivePiecePrice(prod) * pcs;
       }
     }
     return {
-      packs,
+      pieces,
       weightKg: Math.round(weightKg * 100) / 100,
       rub: Math.round(rub * 100) / 100,
       count,
     };
-  }, [result, packOverrides, productOverrides]);
+  }, [result, pieceOverrides, productOverrides]);
 
   return (
     <div className="space-y-4">
@@ -171,7 +184,7 @@ export default function BulkSpecImporter({
               Умный импорт заявки (вставьте из Excel, сметы или загрузите CSV/TXT)
             </h2>
             <p className="text-xs text-[#475569] mt-0.5">
-              Автоматически распознает ГОСТ / DIN / ISO, размеры, прочность и пересчитает штуки/кг в целые упаковки.
+              Автоматически распознает ГОСТ / DIN / ISO, размеры, прочность и рассчитает заказ в штуках с весом партии для ТК.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -202,7 +215,7 @@ export default function BulkSpecImporter({
           onChange={(e) => setText(e.target.value)}
           rows={6}
           placeholder={`Вставьте строки прямо из Excel или списка, например:\nБолт М12х50 DIN 933 8.8 цб - 500 шт\nГайка М12 DIN 934\t1500\tшт\nШайба 12 DIN 125; 25; кг`}
-          className="w-full rounded-md border border-slate-300 focus:border-[#d97706] focus:outline-none p-3 font-mono text-xs text-[#0f172a] bg-[#f8fafc]"
+          className="w-full rounded-md border border-slate-300 focus:border-[#d97706] focus:outline-none p-3 font-mono text-xs sm:text-sm text-[#0f172a] bg-[#f8fafc]"
         />
 
         {error && (
@@ -212,7 +225,7 @@ export default function BulkSpecImporter({
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-[11px] font-mono text-[#475569]">
+          <div className="text-xs font-mono text-[#475569]">
             До 150 позиций за раз · Либо скиньте файл в{" "}
             <a
               href={getMessengerLinks("Здравствуйте! Отправляю спецификацию на расчет.", "spec").telegram}
@@ -273,29 +286,29 @@ export default function BulkSpecImporter({
             <div className="flex flex-wrap items-center gap-3">
               <span className="font-mono text-xs sm:text-sm tabular-nums">
                 Итого: <strong>{formatRub(computedTotals.rub)} ₽</strong> (
-                {computedTotals.packs} уп. · {computedTotals.weightKg} кг)
+                {computedTotals.pieces.toLocaleString("ru-RU")} шт. · {computedTotals.weightKg} кг)
               </span>
               <button
                 type="button"
                 disabled={computedTotals.count === 0}
-                onClick={handleSendAllToPallet}
+                onClick={handleSendAllToOrder}
                 className="px-3.5 py-1.5 rounded bg-[#16a34a] hover:bg-emerald-700 disabled:bg-slate-700 text-white text-xs font-semibold transition-colors"
               >
-                Добавить всё в Паллету ({computedTotals.count})
+                Добавить всё в заказ ({computedTotals.count})
               </button>
             </div>
           </div>
 
           {importedBanner && (
             <div className="px-4 py-2 bg-emerald-50 border-b border-emerald-200 text-xs text-emerald-800 font-medium">
-              ✅ Подобранные позиции добавлены в «Паллету отгрузки» справа!
+              ✅ Подобранные позиции добавлены в «Ваш заказ»!
             </div>
           )}
 
           <div className="divide-y divide-[#e2e8f0]">
             {result.items.map((item) => {
               const activeProd = getActiveProduct(item);
-              const activePacks = getActivePacks(item);
+              const activePieces = getActivePieces(item);
               const badgeColor =
                 item.confidence === "EXACT"
                   ? "bg-emerald-100 text-emerald-800"
@@ -308,6 +321,11 @@ export default function BulkSpecImporter({
                   : item.confidence === "ANALOG"
                     ? "АНАЛОГ"
                     : "НЕТ В БАЗЕ";
+
+              const piecePrice = activeProd ? getEffectivePiecePrice(activeProd) : 0;
+              const lineWeight = activeProd
+                ? Math.round(getEffectivePieceWeightKg(activeProd) * activePieces * 100) / 100
+                : 0;
 
               return (
                 <div
@@ -337,9 +355,12 @@ export default function BulkSpecImporter({
                             </span>
                           </div>
                           <div className="text-xs font-mono text-[#475569] mt-0.5">
-                            Упаковка: {activeProd.packPieces} шт ·{" "}
-                            {activeProd.packWeightKg} кг ·{" "}
-                            {formatRub(activeProd.pricePerPackRub)} ₽/уп.
+                            Цена: {formatRub(piecePrice)} ₽ / шт.
+                            {activeProd.lomonosovQty > 0
+                              ? ` · Склад Ломоносов/Петергоф: ${activeProd.lomonosovQty.toLocaleString("ru-RU")} шт.`
+                              : activeProd.remoteInStock
+                                ? ` · Удалённый склад: ${activeProd.remoteStockLabel || "в наличии"}`
+                                : ""}
                             {item.note && (
                               <span className="ml-2 text-amber-700 font-sans">
                                 ({item.note})
@@ -358,24 +379,37 @@ export default function BulkSpecImporter({
                           <button
                             type="button"
                             onClick={() =>
-                              setPackOverrides((prev) => ({
+                              setPieceOverrides((prev) => ({
                                 ...prev,
-                                [item.lineNumber]: Math.max(0, activePacks - 1),
+                                [item.lineNumber]: Math.max(0, activePieces - 100),
                               }))
                             }
                             className="px-2 py-1 font-mono font-bold text-[#0f172a] hover:bg-slate-100"
                           >
                             −
                           </button>
-                          <span className="px-2.5 py-1 font-mono text-xs font-bold tabular-nums">
-                            {activePacks} уп.
+                          <input
+                            type="number"
+                            min={0}
+                            value={activePieces}
+                            onChange={(e) => {
+                              const v = Number.parseInt(e.target.value, 10);
+                              setPieceOverrides((prev) => ({
+                                ...prev,
+                                [item.lineNumber]: Number.isFinite(v) && v >= 0 ? v : 0,
+                              }));
+                            }}
+                            className="w-20 text-center py-1 font-mono text-xs font-bold tabular-nums focus:outline-none"
+                          />
+                          <span className="pr-2 font-mono text-[11px] text-[#475569]">
+                            шт.
                           </span>
                           <button
                             type="button"
                             onClick={() =>
-                              setPackOverrides((prev) => ({
+                              setPieceOverrides((prev) => ({
                                 ...prev,
-                                [item.lineNumber]: activePacks + 1,
+                                [item.lineNumber]: activePieces + 100,
                               }))
                             }
                             className="px-2 py-1 font-mono font-bold text-[#0f172a] hover:bg-slate-100"
@@ -384,16 +418,12 @@ export default function BulkSpecImporter({
                           </button>
                         </div>
 
-                        <div className="text-right font-mono text-xs tabular-nums min-w-[90px]">
+                        <div className="text-right font-mono text-xs tabular-nums min-w-[96px]">
                           <div className="font-bold text-[#0f172a]">
-                            {formatRub(activeProd.pricePerPackRub * activePacks)}{" "}
-                            ₽
+                            {formatRub(piecePrice * activePieces)} ₽
                           </div>
                           <div className="text-[11px] text-[#475569]">
-                            {(activeProd.packPieces * activePacks).toLocaleString(
-                              "ru-RU"
-                            )}{" "}
-                            шт
+                            {lineWeight > 0 ? `${lineWeight} кг` : `${activePieces.toLocaleString("ru-RU")} шт.`}
                           </div>
                         </div>
                       </div>
@@ -423,7 +453,7 @@ export default function BulkSpecImporter({
                           }`}
                         >
                           {alt.standardCode ?? `#${alt.sku}`} ·{" "}
-                          {formatRub(alt.pricePerPackRub)} ₽/уп
+                          {formatRub(getEffectivePiecePrice(alt))} ₽/шт
                         </button>
                       ))}
                     </div>

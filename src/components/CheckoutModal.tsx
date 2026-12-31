@@ -10,7 +10,7 @@ import { fetchWithShield } from "@/lib/security/fetch-with-shield";
 import type { PublicProductDTO } from "@/lib/db/public-queries";
 
 interface CheckoutModalProps {
-  items: Array<{ product: PublicProductDTO; packs: number }>;
+  items: Array<{ product: PublicProductDTO; pieces: number }>;
   totalRub: number;
   totalWeightKg: number;
   onClose: () => void;
@@ -122,7 +122,7 @@ export default function CheckoutModal({
           consent152fz,
           website,
           formOpenedAt: openedAt,
-          items: items.map((i) => ({ sku: i.product.sku, packs: i.packs })),
+          items: items.map((i) => ({ sku: i.product.sku, pieces: i.pieces })),
         }),
       });
       const data = (await res.json()) as {
@@ -159,7 +159,7 @@ export default function CheckoutModal({
               : i.product.pricePerPackRub / Math.max(1, i.product.packPieces || 1),
           category: i.product.categoryName || "Крепеж и метизы",
           variant: i.product.standardCode || undefined,
-          quantity: i.packs * Math.max(1, i.product.packPieces || 1),
+          quantity: i.pieces,
         }))
       );
 

@@ -123,8 +123,27 @@ function detectElarBaseType(rawName: string, categorySlug?: string | null): {
     return { typeLabel: "Шуруп", isThreadMetric: false };
   }
 
+  if (/уголок\s+крепеж|крепежн.*уголок/i.test(l)) {
+    return { typeLabel: "Уголок крепежный", isThreadMetric: false };
+  }
+  if (/пластин/i.test(l) && (categorySlug === "perforirovannyj-krepyozh" || /крепеж|соединит|перфор/i.test(l))) {
+    return { typeLabel: "Пластина крепежная", isThreadMetric: false };
+  }
+  if (/опора\s+брус|держатель\s+балк/i.test(l)) {
+    return { typeLabel: "Опора бруса", isThreadMetric: false };
+  }
+  if (/анкер\s+регулируем|компенсатор\s+усад/i.test(l)) {
+    return { typeLabel: "Анкер регулируемый", isThreadMetric: true };
+  }
   if (/анкер\s+забивн/i.test(l)) return { typeLabel: "Анкер забивной", isThreadMetric: true };
   if (/анкер\s+клинов/i.test(l)) return { typeLabel: "Анкер клиновой", isThreadMetric: true };
+  if (/анкер.*с\s+гайк/i.test(l)) return { typeLabel: "Анкер с гайкой", isThreadMetric: false };
+  if (/анкер.*с\s+кольц/i.test(l)) return { typeLabel: "Анкер с кольцом", isThreadMetric: false };
+  if (/анкер.*с\s+крюк|анкер.*крюк/i.test(l)) return { typeLabel: "Анкер с крюком", isThreadMetric: false };
+  if (/анкер.*потолоч/i.test(l)) return { typeLabel: "Анкер потолочный", isThreadMetric: false };
+  if (/анкер.*рамн/i.test(l)) return { typeLabel: "Анкер рамный", isThreadMetric: false };
+  if (/анкер.*двухраспор/i.test(l)) return { typeLabel: "Анкер двухраспорный", isThreadMetric: false };
+  if (/анкер.*химич|хим.*анкер/i.test(l)) return { typeLabel: "Анкер химический", isThreadMetric: false };
   if (/анкер/i.test(l) || categorySlug === "ankery") {
     return { typeLabel: "Анкер", isThreadMetric: true };
   }
@@ -154,15 +173,6 @@ function detectElarBaseType(rawName: string, categorySlug?: string | null): {
   }
   if (/гвозд/i.test(l) || categorySlug === "gvozdi") {
     return { typeLabel: "Гвоздь", isThreadMetric: false };
-  }
-  if (/уголок\s+крепеж|крепежн.*уголок/i.test(l)) {
-    return { typeLabel: "Уголок крепежный", isThreadMetric: false };
-  }
-  if (/пластин/i.test(l) && categorySlug === "perforirovannyj-krepyozh") {
-    return { typeLabel: "Пластина крепежная", isThreadMetric: false };
-  }
-  if (/опора\s+брус|держатель\s+балк/i.test(l)) {
-    return { typeLabel: "Опора бруса", isThreadMetric: false };
   }
   if (/трос/i.test(l) || categorySlug === "takelazh-tros") {
     return { typeLabel: "Трос", isThreadMetric: false };

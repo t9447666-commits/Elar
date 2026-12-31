@@ -151,6 +151,18 @@ function mapCandidateToDTO(r: CandidateRow): PublicProductDTO {
       analogCodes = [];
     }
   }
+  const safePackPieces = Math.max(1, r.packPieces || 1);
+  const rawPiecePrice =
+    r.pricePerPieceRub > 0
+      ? r.pricePerPieceRub
+      : r.pricePerPackRub / safePackPieces;
+  const pieceWeightKg =
+    r.weightPer1000Kg > 0
+      ? r.weightPer1000Kg / 1000
+      : r.packWeightKg > 0
+        ? r.packWeightKg / safePackPieces
+        : 0;
+
   return {
     id: r.id,
     sku: r.sku,
@@ -168,15 +180,17 @@ function mapCandidateToDTO(r: CandidateRow): PublicProductDTO {
     coating: r.coating,
     material: r.material,
     unit: r.unit,
-    packPieces: r.packPieces || 1,
+    packPieces: safePackPieces,
     packWeightKg: r.packWeightKg || 0,
+    pieceWeightKg: Math.round(pieceWeightKg * 100000) / 100000,
     weightPer1000Kg: r.weightPer1000Kg || 0,
     pricePerPackRub: Math.round(r.pricePerPackRub * factor * 100) / 100,
-    pricePerPieceRub: Math.round(r.pricePerPieceRub * factor * 10000) / 10000,
+    pricePerPieceRub: Math.round(rawPiecePrice * factor * 10000) / 10000,
     pricePerKgRub: Math.round(r.pricePerKgRub * factor * 100) / 100,
     inStock: r.benchmarkInStock === 1,
     lomonosovQty: 0,
     remoteInStock: r.benchmarkInStock === 1,
+    remoteStockLabel: r.benchmarkInStock === 1 ? "в наличии" : null,
     blueprintPath: getBlueprintPath(r.categoryName || r.name),
     packVariants: [],
   };
@@ -544,41 +558,42 @@ function calculateRecommendedPacks(
   weightKg: number;
   totalRub: number;
 } {
+  const perPack = Math.max(1, product.packPieces || 1);
+  const piecePrice =
+    product.pricePerPieceRub > 0
+      ? product.pricePerPieceRub
+      : product.pricePerPackRub / perPack;
+  const pieceKg =
+    product.pieceWeightKg > 0
+      ? product.pieceWeightKg
+      : product.weightPer1000Kg > 0
+        ? product.weightPer1000Kg / 1000
+        : product.packWeightKg > 0
+          ? product.packWeightKg / perPack
+          : 0;
+
+  let pieces = 100;
   if (!parsed.hasExplicitQty) {
-    const packs = 1;
-    return {
-      packs,
-      pieces: product.packPieces * packs,
-      weightKg: Math.round(product.packWeightKg * packs * 100) / 100,
-      totalRub: Math.round(product.pricePerPackRub * packs * 100) / 100,
-    };
-  }
-
-  let packs = 1;
-  if (parsed.requestedUnit === "уп") {
-    packs = Math.max(1, Math.ceil(parsed.requestedQty));
+    pieces = piecePrice >= 100 ? 10 : piecePrice >= 15 ? 50 : 100;
+  } else if (parsed.requestedUnit === "уп") {
+    pieces = Math.max(1, Math.round(parsed.requestedQty * perPack));
   } else if (parsed.requestedUnit === "кг") {
-    const packKg =
-      product.packWeightKg > 0
-        ? product.packWeightKg
-        : product.weightPer1000Kg > 0
-          ? (product.weightPer1000Kg * product.packPieces) / 1000
-          : 25;
-    packs = Math.max(1, Math.ceil(parsed.requestedQty / Math.max(packKg, 0.01)));
+    pieces =
+      pieceKg > 0
+        ? Math.max(1, Math.round(parsed.requestedQty / pieceKg))
+        : Math.max(1, Math.round(parsed.requestedQty * 100));
+  } else if (parsed.requestedUnit === "тыс.шт") {
+    pieces = Math.max(1, Math.round(parsed.requestedQty * 1000));
   } else {
-    const targetPieces =
-      parsed.requestedUnit === "тыс.шт"
-        ? parsed.requestedQty * 1000
-        : parsed.requestedQty;
-    const perPack = Math.max(1, product.packPieces || 1);
-    packs = Math.max(1, Math.ceil(targetPieces / perPack));
+    pieces = Math.max(1, Math.round(parsed.requestedQty));
   }
 
+  const packs = Math.max(1, Math.ceil(pieces / perPack));
   return {
     packs,
-    pieces: product.packPieces * packs,
-    weightKg: Math.round(product.packWeightKg * packs * 100) / 100,
-    totalRub: Math.round(product.pricePerPackRub * packs * 100) / 100,
+    pieces,
+    weightKg: Math.round(pieceKg * pieces * 100) / 100,
+    totalRub: Math.round(piecePrice * pieces * 100) / 100,
   };
 }
 

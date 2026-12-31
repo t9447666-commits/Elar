@@ -44,10 +44,9 @@ const COMMON_FINISH_CHIPS: FilterChip[] = [
   { id: "zn", label: "Цинк (Zn)", tokens: ["zn", "цинк"] },
   { id: "hdg", label: "Гор. цинк (HDG)", tokens: ["hdg", "горяч"] },
   { id: "yzn", label: "Желт. цинк (YZN)", tokens: ["yzn", "желт"] },
-  { id: "a2", label: "Нерж. А2", tokens: ["a2"] },
-  { id: "a4", label: "Нерж. А4", tokens: ["a4"] },
-  { id: "st", label: "Черная (St/Окс)", tokens: ["st", "окс", "фосф"] },
-  { id: "brass", label: "Латунь", tokens: ["латунь"] },
+  { id: "flzn", label: "Цинк-ламель (flZn)", tokens: ["flzn", "ламел"] },
+  { id: "ox", label: "Оксид / Фосфат", tokens: ["окс", "фосф"] },
+  { id: "st", label: "Без покр. (St)", tokens: ["st", "без покр"] },
 ];
 
 const PROFILES: Record<string, ContextFilterProfile> = {
@@ -78,8 +77,7 @@ const PROFILES: Record<string, ContextFilterProfile> = {
       { id: "fosf", label: "Фосфат (черн.)", tokens: ["фосф", "окс"] },
       { id: "yzn", label: "Желт. цинк (YZN)", tokens: ["yzn", "желт"] },
       { id: "ral", label: "Кровельный RAL", tokens: ["ral"] },
-      { id: "a2", label: "Нерж. А2", tokens: ["a2"] },
-      { id: "a4", label: "Нерж. А4", tokens: ["a4"] },
+      { id: "hdg", label: "Гор. цинк (HDG)", tokens: ["hdg", "горяч"] },
     ],
   },
   shajby: {
@@ -189,9 +187,9 @@ const PROFILES: Record<string, ContextFilterProfile> = {
     ],
     finishChips: [
       { id: "zn", label: "Цинк (Zn)", tokens: ["zn", "цинк"] },
-      { id: "a2", label: "Нерж. А2", tokens: ["a2"] },
-      { id: "a4", label: "Нерж. А4", tokens: ["a4"] },
-      { id: "brass", label: "Латунь", tokens: ["латунь"] },
+      { id: "yzn", label: "Желт. цинк (YZN)", tokens: ["yzn", "желт"] },
+      { id: "hdg", label: "Гор. цинк (HDG)", tokens: ["hdg", "горяч"] },
+      { id: "st", label: "Без покр. (St)", tokens: ["st", "без покр"] },
     ],
   },
   zaklyopki: {
@@ -213,10 +211,9 @@ const PROFILES: Record<string, ContextFilterProfile> = {
       { id: "solid", label: "Под молоток (ГОСТ)", tokens: ["10299", "10300"] },
     ],
     finishChips: [
-      { id: "al", label: "Алюминий (Al/St)", tokens: ["al/st", "алюмин"] },
-      { id: "a2", label: "Нерж. А2", tokens: ["a2"] },
-      { id: "a4", label: "Нерж. А4", tokens: ["a4"] },
-      { id: "zn", label: "Сталь / Цинк", tokens: ["zn", "st"] },
+      { id: "zn", label: "Цинк (Zn)", tokens: ["zn", "цинк"] },
+      { id: "ral", label: "Окрашенная RAL", tokens: ["ral"] },
+      { id: "st", label: "Без покрытия", tokens: ["st", "без покр"] },
     ],
   },
   default: {

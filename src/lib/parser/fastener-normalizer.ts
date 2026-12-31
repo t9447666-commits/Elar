@@ -14,16 +14,29 @@ export interface StandardAnalogGroup {
 }
 
 export const STANDARD_ANALOG_GROUPS: StandardAnalogGroup[] = [
+  // Болты
   {
     primaryCode: "DIN 933",
     standardType: "DIN",
-    analogs: ["ГОСТ 7798-70", "ГОСТ 7805-70", "ISO 4017"],
+    analogs: ["ISO 4017", "ГОСТ 7798-70", "ГОСТ 7805-70"],
+    title: "Болт с шестигранной головкой с полной резьбой",
+  },
+  {
+    primaryCode: "ISO 4017",
+    standardType: "ISO",
+    analogs: ["DIN 933", "ГОСТ 7798-70", "ГОСТ 7805-70"],
     title: "Болт с шестигранной головкой с полной резьбой",
   },
   {
     primaryCode: "DIN 931",
     standardType: "DIN",
-    analogs: ["ГОСТ 7798-70", "ГОСТ 7805-70", "ISO 4014"],
+    analogs: ["ISO 4014", "ГОСТ 7798-70", "ГОСТ 7805-70"],
+    title: "Болт с шестигранной головкой с неполной резьбой",
+  },
+  {
+    primaryCode: "ISO 4014",
+    standardType: "ISO",
+    analogs: ["DIN 931", "ГОСТ 7798-70", "ГОСТ 7805-70"],
     title: "Болт с шестигранной головкой с неполной резьбой",
   },
   {
@@ -33,22 +46,65 @@ export const STANDARD_ANALOG_GROUPS: StandardAnalogGroup[] = [
     title: "Болт с шестигранной головкой (класс точности B)",
   },
   {
+    primaryCode: "ГОСТ 7805-70",
+    standardType: "GOST",
+    analogs: ["DIN 933", "DIN 931", "ГОСТ 7798-70", "ISO 4017", "ISO 4014"],
+    title: "Болт с шестигранной головкой (класс точности A)",
+  },
+  {
     primaryCode: "ГОСТ Р 52644-2006",
     standardType: "GOST",
-    analogs: ["DIN 6914", "EN 14399-4"],
+    analogs: ["DIN 6914", "ГОСТ 22353-77"],
     title: "Болт высокопрочный с увеличенной шестигранной головкой",
   },
   {
-    primaryCode: "DIN 912",
+    primaryCode: "DIN 6914",
     standardType: "DIN",
-    analogs: ["ГОСТ 11738-84", "ISO 4762"],
-    title: "Винт с цилиндрической головкой и внутренним шестигранником",
+    analogs: ["ГОСТ Р 52644-2006", "ГОСТ 22353-77"],
+    title: "Болт высокопрочный для металлоконструкций",
   },
+  {
+    primaryCode: "DIN 603",
+    standardType: "DIN",
+    analogs: ["ГОСТ 7802-81", "ISO 8677"],
+    title: "Болт мебельный с полукруглой головкой и квадратным подголовком",
+  },
+  {
+    primaryCode: "ГОСТ 7802-81",
+    standardType: "GOST",
+    analogs: ["DIN 603", "ISO 8677"],
+    title: "Болт с увеличенной полукруглой головкой и квадратным подголовком",
+  },
+  {
+    primaryCode: "DIN 6921",
+    standardType: "DIN",
+    analogs: ["ISO 4162"],
+    title: "Болт с шестигранной головкой и фланцем",
+  },
+  {
+    primaryCode: "DIN 444",
+    standardType: "DIN",
+    analogs: ["ГОСТ 3033-79"],
+    title: "Болт откидной с ушком",
+  },
+  {
+    primaryCode: "DIN 580",
+    standardType: "DIN",
+    analogs: ["ГОСТ 4751-73", "ISO 3266"],
+    title: "Рым-болт кованый",
+  },
+  // Гайки
   {
     primaryCode: "DIN 934",
     standardType: "DIN",
-    analogs: ["ГОСТ 5915-70", "ГОСТ 5927-70", "ISO 4032"],
+    analogs: ["ISO 4032", "ГОСТ 5915-70", "ГОСТ 5927-70"],
     title: "Гайка шестигранная",
+  },
+  {
+    primaryCode: "ISO 4032",
+    standardType: "ISO",
+    analogs: ["DIN 934", "ГОСТ 5915-70", "ГОСТ 5927-70"],
+    title: "Гайка шестигранная нормальная",
   },
   {
     primaryCode: "ГОСТ 5915-70",
@@ -57,11 +113,66 @@ export const STANDARD_ANALOG_GROUPS: StandardAnalogGroup[] = [
     title: "Гайка шестигранная (класс точности B)",
   },
   {
+    primaryCode: "ГОСТ 5927-70",
+    standardType: "GOST",
+    analogs: ["DIN 934", "ГОСТ 5915-70", "ISO 4032"],
+    title: "Гайка шестигранная (класс точности A)",
+  },
+  {
     primaryCode: "DIN 985",
     standardType: "DIN",
-    analogs: ["ISO 10511"],
-    title: "Гайка самоконтрящаяся с нейлоновым кольцом",
+    analogs: ["ISO 10511", "DIN 982"],
+    title: "Гайка самоконтрящаяся низкая с нейлоновым кольцом",
   },
+  {
+    primaryCode: "DIN 982",
+    standardType: "DIN",
+    analogs: ["ISO 7040", "DIN 985"],
+    title: "Гайка самоконтрящаяся высокая с нейлоновым кольцом",
+  },
+  {
+    primaryCode: "DIN 439",
+    standardType: "DIN",
+    analogs: ["ГОСТ 5916-70", "ISO 4035"],
+    title: "Гайка шестигранная низкая",
+  },
+  {
+    primaryCode: "ГОСТ 5916-70",
+    standardType: "GOST",
+    analogs: ["DIN 439", "ISO 4035"],
+    title: "Гайка шестигранная низкая",
+  },
+  {
+    primaryCode: "DIN 1587",
+    standardType: "DIN",
+    analogs: ["ГОСТ 11860-85"],
+    title: "Гайка колпачковая",
+  },
+  {
+    primaryCode: "DIN 6923",
+    standardType: "DIN",
+    analogs: ["ISO 4161", "ГОСТ Р 50592-93"],
+    title: "Гайка шестигранная с фланцем",
+  },
+  {
+    primaryCode: "DIN 315",
+    standardType: "DIN",
+    analogs: ["ГОСТ 3032-76"],
+    title: "Гайка-барашек",
+  },
+  {
+    primaryCode: "DIN 935",
+    standardType: "DIN",
+    analogs: ["ГОСТ 5918-73"],
+    title: "Гайка корончатая прорезная",
+  },
+  {
+    primaryCode: "ГОСТ Р 52645-2006",
+    standardType: "GOST",
+    analogs: ["DIN 6915", "ГОСТ 22354-77"],
+    title: "Гайка высокопрочная для металлоконструкций",
+  },
+  // Шайбы и кольца
   {
     primaryCode: "DIN 125",
     standardType: "DIN",
@@ -69,22 +180,192 @@ export const STANDARD_ANALOG_GROUPS: StandardAnalogGroup[] = [
     title: "Шайба плоская нормальная",
   },
   {
+    primaryCode: "ГОСТ 11371-78",
+    standardType: "GOST",
+    analogs: ["DIN 125", "ISO 7089"],
+    title: "Шайба плоская нормальная",
+  },
+  {
+    primaryCode: "DIN 9021",
+    standardType: "DIN",
+    analogs: ["ГОСТ 6958-78", "ISO 7093"],
+    title: "Шайба плоская увеличенная (кузовная)",
+  },
+  {
+    primaryCode: "ГОСТ 6958-78",
+    standardType: "GOST",
+    analogs: ["DIN 9021", "ISO 7093"],
+    title: "Шайба увеличенная",
+  },
+  {
     primaryCode: "DIN 127",
     standardType: "DIN",
-    analogs: ["ГОСТ 6402-70"],
+    analogs: ["ГОСТ 6402-70", "DIN 7980"],
     title: "Шайба пружинная (гровер)",
   },
   {
+    primaryCode: "ГОСТ 6402-70",
+    standardType: "GOST",
+    analogs: ["DIN 127", "DIN 7980"],
+    title: "Шайба пружинная (гровер)",
+  },
+  {
+    primaryCode: "DIN 7980",
+    standardType: "DIN",
+    analogs: ["ГОСТ 6402-70", "DIN 127"],
+    title: "Шайба пружинная для винтов с цилиндрической головкой",
+  },
+  {
+    primaryCode: "DIN 471",
+    standardType: "DIN",
+    analogs: ["ГОСТ 13942-86"],
+    title: "Кольцо стопорное наружное для вала",
+  },
+  {
+    primaryCode: "DIN 472",
+    standardType: "DIN",
+    analogs: ["ГОСТ 13943-86"],
+    title: "Кольцо стопорное внутреннее для отверстий",
+  },
+  {
+    primaryCode: "DIN 6916",
+    standardType: "DIN",
+    analogs: ["ГОСТ Р 52646-2006", "ГОСТ 22355-77"],
+    title: "Шайба высокопрочная закаленная",
+  },
+  {
+    primaryCode: "ГОСТ Р 52646-2006",
+    standardType: "GOST",
+    analogs: ["DIN 6916", "ГОСТ 22355-77"],
+    title: "Шайба высокопрочная к болтам ГОСТ Р 52644",
+  },
+  // Винты
+  {
+    primaryCode: "DIN 912",
+    standardType: "DIN",
+    analogs: ["ГОСТ 11738-84", "ISO 4762"],
+    title: "Винт с цилиндрической головкой и внутренним шестигранником",
+  },
+  {
+    primaryCode: "ГОСТ 11738-84",
+    standardType: "GOST",
+    analogs: ["DIN 912", "ISO 4762"],
+    title: "Винт с цилиндрической головкой и шестигранным углублением под ключ",
+  },
+  {
+    primaryCode: "DIN 7991",
+    standardType: "DIN",
+    analogs: ["ISO 10642"],
+    title: "Винт с потайной головкой и внутренним шестигранником",
+  },
+  {
+    primaryCode: "DIN 7380",
+    standardType: "DIN",
+    analogs: ["ISO 7380"],
+    title: "Винт с полукруглой головкой и внутренним шестигранником",
+  },
+  {
+    primaryCode: "DIN 965",
+    standardType: "DIN",
+    analogs: ["ГОСТ 17475-80", "ISO 7046"],
+    title: "Винт с потайной головкой и крестообразным шлицем",
+  },
+  {
+    primaryCode: "ГОСТ 17475-80",
+    standardType: "GOST",
+    analogs: ["DIN 965", "ISO 7046"],
+    title: "Винт с потайной головкой",
+  },
+  {
+    primaryCode: "DIN 7985",
+    standardType: "DIN",
+    analogs: ["ГОСТ 17473-80", "ISO 7045"],
+    title: "Винт с полуцилиндрической головкой и крестообразным шлицем",
+  },
+  {
+    primaryCode: "ГОСТ 17473-80",
+    standardType: "GOST",
+    analogs: ["DIN 7985", "ISO 7045"],
+    title: "Винт с полукруглой головкой",
+  },
+  {
+    primaryCode: "DIN 84",
+    standardType: "DIN",
+    analogs: ["ГОСТ 1491-80", "ISO 1207"],
+    title: "Винт с цилиндрической головкой и прямым шлицем",
+  },
+  {
+    primaryCode: "DIN 913",
+    standardType: "DIN",
+    analogs: ["ГОСТ 11074-93", "ISO 4026"],
+    title: "Винт установочный с плоским концом",
+  },
+  {
+    primaryCode: "DIN 914",
+    standardType: "DIN",
+    analogs: ["ГОСТ 8878-93", "ISO 4027"],
+    title: "Винт установочный с коническим концом",
+  },
+  {
+    primaryCode: "DIN 916",
+    standardType: "DIN",
+    analogs: ["ГОСТ 28964-91", "ISO 4029"],
+    title: "Винт установочный с засверленным концом",
+  },
+  // Шпильки, саморезы, шплинты, штифты, заклепки
+  {
     primaryCode: "DIN 975",
     standardType: "DIN",
-    analogs: ["ГОСТ 22042-76", "DIN 976"],
+    analogs: ["DIN 976", "ГОСТ 22042-76"],
     title: "Шпилька резьбовая метровая",
   },
   {
-    primaryCode: "DIN 603",
+    primaryCode: "DIN 976",
     standardType: "DIN",
-    analogs: ["ГОСТ 7802-81"],
-    title: "Болт мебельный с полукруглой головкой и квадратным подголовком",
+    analogs: ["DIN 975", "ГОСТ 22042-76"],
+    title: "Шпилька резьбовая",
+  },
+  {
+    primaryCode: "DIN 571",
+    standardType: "DIN",
+    analogs: ["ГОСТ 11473-75"],
+    title: "Шуруп по дереву с шестигранной головкой (глухарь)",
+  },
+  {
+    primaryCode: "DIN 7981",
+    standardType: "DIN",
+    analogs: ["ISO 7049"],
+    title: "Саморез с полукруглой головкой",
+  },
+  {
+    primaryCode: "DIN 7982",
+    standardType: "DIN",
+    analogs: ["ISO 7050"],
+    title: "Саморез с потайной головкой",
+  },
+  {
+    primaryCode: "DIN 94",
+    standardType: "DIN",
+    analogs: ["ГОСТ 397-79", "ISO 1234"],
+    title: "Шплинт разводной",
+  },
+  {
+    primaryCode: "ГОСТ 397-79",
+    standardType: "GOST",
+    analogs: ["DIN 94", "ISO 1234"],
+    title: "Шплинт разводной",
+  },
+  {
+    primaryCode: "DIN 7",
+    standardType: "DIN",
+    analogs: ["ГОСТ 3128-70", "ISO 2338"],
+    title: "Штифт цилиндрический незакаленный",
+  },
+  {
+    primaryCode: "DIN 7337",
+    standardType: "DIN",
+    analogs: ["ISO 15977"],
+    title: "Заклепка вытяжная комбинированная",
   },
 ];
 
@@ -95,13 +376,21 @@ for (const g of STANDARD_ANALOG_GROUPS) {
 
 export function getAnalogCodes(standardCode: string | null): string[] {
   if (!standardCode) return [];
-  const norm = standardCode.trim().toUpperCase();
+  const norm = standardCode.trim().toUpperCase().replace(/\s+/g, " ");
   if (ANALOG_LOOKUP.has(norm)) {
     return ANALOG_LOOKUP.get(norm) ?? [];
   }
-  // Поиск по префиксу (например DIN 933 -> ГОСТ 7798-70)
+  // Строгое сопоставление по границе номера стандарта (чтобы DIN 1 или DIN 93 НЕ матчились на DIN 125 / DIN 933)
+  const baseMatch = /^(?:DIN|ISO|ГОСТ(?:\s*Р)?)\s*\d{2,6}(?:-\d{2,4})?/i.exec(norm);
+  if (!baseMatch) return [];
+  const cleanCode = baseMatch[0].toUpperCase().replace(/\s+/g, " ");
+  if (ANALOG_LOOKUP.has(cleanCode)) {
+    return ANALOG_LOOKUP.get(cleanCode) ?? [];
+  }
+  const withoutYear = cleanCode.replace(/-\d{2,4}$/, "");
   for (const [key, list] of ANALOG_LOOKUP.entries()) {
-    if (norm.startsWith(key) || key.startsWith(norm)) {
+    const keyNoYear = key.replace(/-\d{2,4}$/, "");
+    if (keyNoYear === withoutYear) {
       return list;
     }
   }
@@ -217,11 +506,10 @@ export function parseFastenerAttributes(
         ? "Латунь"
         : "Сталь");
 
-  const analogs = getAnalogCodes(standardName);
+  // Не вшиваем коды стандартов-аналогов в searchText карточки, чтобы DIN и ГОСТ не смешивались в прямой выдаче (#13)
   const searchTokens = [
     name,
     standardName ?? "",
-    analogs.join(" "),
     diameter ?? "",
     diameter && lengthMm ? `${diameter}x${lengthMm}` : "",
     diameter && lengthMm

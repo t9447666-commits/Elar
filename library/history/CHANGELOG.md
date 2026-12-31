@@ -1,5 +1,22 @@
 # Летопись версий проекта ELAR (`elar.group`)
 
+## [1.4.0] — 2026-12-31 (Блок 10: Большой спринт по фидбэкам отдела продаж #7, #8, #10–#23)
+### Сделано:
+- **Поисковое ядро, разделение DIN/ГОСТ и сортировка (`#13`, `#14`, `#19`):**
+  - В [schema.ts](file:///Users/das/Projects/ELAR/src/lib/db/schema.ts) добавлена числовая колонка `diameter_mm` с автозаполнением и индексом `idx_products_dia_mm_len`; в [public-queries.ts](file:///Users/das/Projects/ELAR/src/lib/db/public-queries.ts) внедрена естественная сортировка от меньшего размера к большему (`М6×8 → М6×10 → М6×12...`) с переключателем на витрине.
+  - Из `search_text` и основного `WHERE` поиска убрано автоподмешивание стандартов-аналогов: запросы по `DIN` и `ГОСТ` больше не смешиваются в одной выдаче, сохраняя раздельные карточки и SEO.
+  - Расширен справочник `STANDARD_ANALOG_GROUPS` в [fastener-normalizer.ts](file:///Users/das/Projects/ELAR/src/lib/parser/fastener-normalizer.ts) до 45+ промышленных групп `DIN ↔ ГОСТ ↔ ISO`, устранен префиксный баг `DIN 1 / DIN 93`, переписан `findProductAnalogs()` с проверкой конструктивного подтипа, материала и класса прочности.
+  - В [elar-naming-canonizer.ts](file:///Users/das/Projects/ELAR/src/lib/parser/elar-naming-canonizer.ts) и [smetiz-sync.ts](file:///Users/das/Projects/ELAR/src/lib/parser/smetiz-sync.ts) уточнено распознавание перфорации и подтипов анкеров, добавлена защита от повторного размножения фасовочных дублей (`#11`).
+- **Два склада с понятной географией (`#8`, `#22`):**
+  - Собственный склад переименован на витрине в **«Склад Ломоносов / Петергоф»** с отдельным фильтром-тумблером «В наличии · отгрузка сегодня».
+  - Индикатор **«Удалённый склад (1–2 дн.)»** подключен к реальным агрегированным остаткам всех активных поставщиков из `competitor_offers` с безопасным обезличенным округлением объёма (`более 10 000 шт.`, `более 50 000 шт.`, `в наличии`).
+- **100% переход на штуки и «Ваш заказ» (`#7`, `#15`, `#23`):**
+  - Карточки каталога, [ProductPurchaseBox.tsx](file:///Users/das/Projects/ELAR/src/components/ProductPurchaseBox.tsx), [SizeMatrixGrid.tsx](file:///Users/das/Projects/ELAR/src/components/SizeMatrixGrid.tsx), [BulkSpecImporter.tsx](file:///Users/das/Projects/ELAR/src/components/BulkSpecImporter.tsx), [CheckoutModal.tsx](file:///Users/das/Projects/ELAR/src/components/CheckoutModal.tsx), [orders/route.ts](file:///Users/das/Projects/ELAR/src/app/api/orders/route.ts), [pallet-share/route.ts](file:///Users/das/Projects/ELAR/src/app/api/pallet-share/route.ts), [yml-generator.ts](file:///Users/das/Projects/ELAR/src/lib/feeds/yml-generator.ts) и Закупочный радар [admin-queries.ts](file:///Users/das/Projects/ELAR/src/lib/db/admin-queries.ts) переведены на поштучный учёт (`шт.`), «Паллета отгрузки» переименована в **«Ваш заказ»**.
+- **Левый сайдбар фильтров, материалы и инфоблок доставки (`#10`, `#12`, `#16`, `#17`, `#18`, `#20`, `#21`):**
+  - В [CaliperTerminal.tsx](file:///Users/das/Projects/ELAR/src/components/CaliperTerminal.tsx) фильтры перенесены в левый сайдбар (`1. Стандарт → 2. Диаметр → 3. Длина → 4. Материал → 5. Покрытие → 6. Класс прочности`) с живыми выпадающими автоподсказками `SuggestInput`, укрупненными шрифтами и полным автосбросом при смене категории.
+  - Нержавеющая сталь `А2`, `А4` и `Латунь` убраны из чипсов «Покрытие» в [context-filters.ts](file:///Users/das/Projects/ELAR/src/lib/catalog/context-filters.ts) и оставлены строго в «Материале».
+  - В шапку, информационную полосу витрины, правую колонку и на страницу [about/page.tsx](file:///Users/das/Projects/ELAR/src/app/about/page.tsx) добавлены очевидные условия работы компании, самовывоза и доставки по РФ.
+
 ## [1.2.8] — 2026-12-23 (Симметричный блок фильтров фиксированной высоты lg:h-[252px])
 ### Сделано:
 - В [CaliperTerminal.tsx](file:///Users/das/Projects/ELAR/src/components/CaliperTerminal.tsx) блок фильтров переведен на 5 фиксированных однострочных полос с постоянной высотой `lg:h-[252px]` — нижний блок с выдачей и паллетой теперь абсолютно неподвижен при выборе любого вида крепежа.

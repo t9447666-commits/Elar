@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS products (
   name TEXT NOT NULL,
   search_text TEXT NOT NULL DEFAULT '',
   diameter TEXT,
+  diameter_mm REAL,
   length_mm REAL,
   thread_pitch TEXT,
   strength_class TEXT,
@@ -58,6 +59,7 @@ CREATE TABLE IF NOT EXISTS products (
   is_frozen INTEGER NOT NULL DEFAULT 0,
   freeze_reason TEXT,
   benchmark_url TEXT,
+  remote_stock_label TEXT,
   image_path TEXT,
   is_active INTEGER NOT NULL DEFAULT 1,
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -279,6 +281,87 @@ function ensureCompetitorColumns(db: Database.Database): void {
   }
 }
 
+export function refreshAnonymizedRemoteStockTiers(db: Database.Database): void {
+  const offerRows = db
+    .prepare(
+      `SELECT co.product_id AS productId, GROUP_CONCAT(co.stock_qty_text, ' || ') AS texts
+       FROM competitor_offers co
+       JOIN competitors comp ON comp.id = co.competitor_id
+       WHERE co.in_stock = 1 AND comp.is_active = 1
+       GROUP BY co.product_id`
+    )
+    .all() as Array<{ productId: number; texts: string | null }>;
+
+  const tierMap = new Map<number, string>();
+  for (const r of offerRows) {
+    let totalParsed = 0;
+    if (r.texts) {
+      for (const seg of r.texts.split("||")) {
+        const cleaned = seg.replace(/фас\.?\s*[\d\s]+\s*шт/gi, " ");
+        const matches = cleaned.matchAll(
+          /(\d{1,3}(?:[\s\u00A0]\d{3})+|\d{2,7})\s*шт/gi
+        );
+        for (const m of matches) {
+          const n = Number.parseInt(m[1].replace(/[\s\u00A0]/g, ""), 10);
+          if (Number.isFinite(n) && n > 0) totalParsed += n;
+        }
+      }
+    }
+    const label =
+      totalParsed >= 50000
+        ? "более 50 000 шт."
+        : totalParsed >= 10000
+          ? "более 10 000 шт."
+          : totalParsed >= 2000
+            ? "более 2 000 шт."
+            : totalParsed >= 500
+              ? "более 500 шт."
+              : "в наличии";
+    tierMap.set(r.productId, label);
+  }
+
+  const prods = db
+    .prepare(
+      "SELECT id, benchmark_in_stock AS bIn, remote_stock_label AS cur FROM products WHERE is_active = 1"
+    )
+    .all() as Array<{ id: number; bIn: number; cur: string | null }>;
+
+  const upd = db.prepare(
+    "UPDATE products SET remote_stock_label = ? WHERE id = ?"
+  );
+  const tx = db.transaction(() => {
+    for (const p of prods) {
+      const next =
+        tierMap.get(p.id) ?? (p.bIn === 1 ? "в наличии" : null);
+      if (next !== p.cur) {
+        upd.run(next, p.id);
+      }
+    }
+  });
+  tx();
+}
+
+function backfillDiameterMm(db: Database.Database): void {
+  const rows = db
+    .prepare(
+      "SELECT id, diameter FROM products WHERE diameter IS NOT NULL AND TRIM(diameter) != '' AND diameter_mm IS NULL"
+    )
+    .all() as Array<{ id: number; diameter: string }>;
+  if (rows.length === 0) return;
+
+  const upd = db.prepare("UPDATE products SET diameter_mm = ? WHERE id = ?");
+  const tx = db.transaction(() => {
+    for (const r of rows) {
+      const cleaned = r.diameter.replace(/[^0-9.,]/g, "").replace(",", ".");
+      const num = Number.parseFloat(cleaned);
+      if (Number.isFinite(num) && num > 0) {
+        upd.run(num, r.id);
+      }
+    }
+  });
+  tx();
+}
+
 /**
  * Безопасно добавляет недостающие колонки при эволюции схемы (идемпотентно).
  */
@@ -299,6 +382,8 @@ function ensureProductColumns(db: Database.Database): void {
     ["price_per_piece_rub", "REAL NOT NULL DEFAULT 0"],
     ["price_per_kg_rub", "REAL NOT NULL DEFAULT 0"],
     ["pack_variants_json", "TEXT NOT NULL DEFAULT '[]'"],
+    ["diameter_mm", "REAL"],
+    ["remote_stock_label", "TEXT"],
   ];
 
   for (const [col, def] of additions) {
@@ -321,6 +406,18 @@ export function initializeSchema(db: Database.Database): {
   db.exec(
     "CREATE INDEX IF NOT EXISTS idx_products_diameter_len ON products(diameter, length_mm, is_high_strength);"
   );
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_products_dia_mm_len ON products(diameter_mm, length_mm, is_high_strength);"
+  );
+  backfillDiameterMm(db);
+  const missingRemote = db
+    .prepare(
+      "SELECT 1 AS ok FROM products WHERE is_active = 1 AND benchmark_in_stock = 1 AND remote_stock_label IS NULL LIMIT 1"
+    )
+    .get() as { ok: number } | undefined;
+  if (missingRemote) {
+    refreshAnonymizedRemoteStockTiers(db);
+  }
   ensureProductsFts(db);
 
   const upsertSetting = db.prepare(`

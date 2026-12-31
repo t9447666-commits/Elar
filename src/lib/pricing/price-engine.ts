@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/db";
+import { refreshAnonymizedRemoteStockTiers } from "@/lib/db/schema";
 import {
   getAnalogCodes,
   parseFastenerAttributes,
@@ -809,6 +810,7 @@ export function recalculateLowestMarketPrices(): LowestMarketRecalcReport {
 
   tx();
 
+  refreshAnonymizedRemoteStockTiers(db);
   const safety = runSafetyKillswitchAudit();
 
   return {

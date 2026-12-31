@@ -5,9 +5,9 @@ import { COMPANY_REQUISITES } from "@/lib/company/requisites";
 
 export const metadata: Metadata = {
   title:
-    "О компании ЭЛАР (ELAR.GROUP) — ООО «Система ресурсов» | Оптовые поставки крепежа с НДС 22%",
+    "О компании ЭЛАР (ELAR.GROUP) — Доставка и условия отгрузки крепежа с НДС 22%",
   description:
-    "Федеральная B2B-платформа крепежа и метизов ELAR.GROUP (ООО «Система ресурсов»). Склад в Ломоносовском районе ЛО, отгрузки по СПб, Москве и всей РФ от 30 000 ₽ с НДС 22%.",
+    "Условия оптовой поставки, оплаты и доставки крепежа ELAR.GROUP (ООО «Система ресурсов»). Самовывоз со склада Ломоносов / Петергоф, доставка по СПб, Москве и РФ от 30 000 ₽ с НДС 22%.",
   alternates: {
     canonical: "/about",
   },
@@ -121,6 +121,49 @@ export default function AboutPage() {
                 {COMPANY_REQUISITES.phoneDisplay}
               </a>
             </p>
+          </div>
+        </section>
+
+        <section
+          id="delivery"
+          className="rounded-xl bg-white border border-slate-200 p-6 space-y-4 text-sm leading-relaxed text-slate-700"
+        >
+          <h2 className="text-lg sm:text-xl font-bold text-[#0f172a]">
+            Доставка и условия отгрузки
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="rounded-lg bg-slate-50 border border-slate-200 p-4 space-y-1.5">
+              <div className="font-bold text-[#0f172a]">
+                1. Самовывоз — Склад Ломоносов / Петергоф
+              </div>
+              <p className="text-xs sm:text-sm text-slate-600">
+                Отгрузка позиций из наличия собственного склада ({COMPANY_REQUISITES.warehouseAddress}) выполняется в день поступления оплаты или на следующий рабочий день (Пн–Пт 09:00–19:00). Позиции с удалённого склада комплектуются к отгрузке за 1–2 рабочих дня.
+              </p>
+            </div>
+            <div className="rounded-lg bg-slate-50 border border-slate-200 p-4 space-y-1.5">
+              <div className="font-bold text-[#0f172a]">
+                2. Доставка по Санкт-Петербургу, ЛО, Москве и всей РФ
+              </div>
+              <p className="text-xs sm:text-sm text-slate-600">
+                Оперативная автодоставка по Санкт-Петербургу и Ленинградской области, регулярные отправки в Москву, МО и все регионы России через ТК «Деловые Линии», «ПЭК», «СДЭК», «Байкал Сервис». Вес партии для ТК рассчитывается автоматически при сборке заказа на сайте.
+              </p>
+            </div>
+            <div className="rounded-lg bg-slate-50 border border-slate-200 p-4 space-y-1.5">
+              <div className="font-bold text-[#0f172a]">
+                3. Оплата по счёту с НДС 22% и документооборот (ЭДО)
+              </div>
+              <p className="text-xs sm:text-sm text-slate-600">
+                Работаем строго с юридическими лицами и ИП по безналичному расчёту (минимальная сумма счёта — 30 000 ₽ с НДС 22%). Передаём УПД, счета-фактуры и сертификаты качества на крепёж как в бумажном виде, так и через ЭДО (Диадок / СБИС).
+              </p>
+            </div>
+            <div className="rounded-lg bg-slate-50 border border-slate-200 p-4 space-y-1.5">
+              <div className="font-bold text-[#0f172a]">
+                4. Поштучный расчёт и комплектация спецификаций
+              </div>
+              <p className="text-xs sm:text-sm text-slate-600">
+                Все цены на платформе указаны за 1 штуку с учётом НДС 22%. По позициям собственного склада отгружаем точное количество в штуках; по отдельным заводским позициям с удалённого склада менеджер при выставлении счёта при необходимости согласует округление до стандартной заводской коробки.
+              </p>
+            </div>
           </div>
         </section>
       </main>

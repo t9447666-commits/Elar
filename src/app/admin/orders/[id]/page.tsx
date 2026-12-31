@@ -173,7 +173,8 @@ async function RadarContent({ params }: PageProps) {
 
                   <div className="text-right font-mono text-xs tabular-nums">
                     <div className="text-sm font-bold text-[#0f172a]">
-                      {item.qtyPacks} уп. × {formatRub(item.unitPriceRub)} ₽ ={" "}
+                      {item.qtyPacks.toLocaleString("ru-RU")} {item.unit || "шт"}. ×{" "}
+                      {formatRub(item.unitPriceRub)} ₽ ={" "}
                       {formatRub(item.lineTotalRub)} ₽
                     </div>
                     {hasOwn && (
@@ -204,16 +205,22 @@ async function RadarContent({ params }: PageProps) {
                             Наличие
                           </th>
                           <th className="p-2 text-right border border-slate-200">
-                            Цена закупки / уп.
+                            Закупка (1 шт. / тара)
                           </th>
                           <th className="p-2 text-right border border-slate-200">
-                            Разница vs клиент
+                            Разница за 1 шт.
                           </th>
                         </tr>
                       </thead>
                       <tbody>
                         {item.competitorOffers.map((off) => {
-                          const diff = item.unitPriceRub - off.priceRub;
+                          const offPieceRub =
+                            off.priceRub / Math.max(1, item.packPieces || 1);
+                          const clientPieceRub =
+                            item.unit === "шт"
+                              ? item.unitPriceRub
+                              : item.unitPriceRub / Math.max(1, item.packPieces || 1);
+                          const diff = clientPieceRub - offPieceRub;
                           return (
                             <tr key={off.competitorCode}>
                               <td className="p-2 border border-slate-200 font-semibold">
@@ -235,7 +242,10 @@ async function RadarContent({ params }: PageProps) {
                                 )}
                               </td>
                               <td className="p-2 border border-slate-200 text-right tabular-nums font-bold">
-                                {formatRub(off.priceRub)} ₽
+                                {formatRub(offPieceRub)} ₽/шт{" "}
+                                <span className="text-[11px] font-normal text-[#475569]">
+                                  ({formatRub(off.priceRub)} ₽ / {item.packPieces} шт)
+                                </span>
                               </td>
                               <td
                                 className={`p-2 border border-slate-200 text-right tabular-nums font-bold ${

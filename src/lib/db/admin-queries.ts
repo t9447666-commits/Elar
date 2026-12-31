@@ -232,8 +232,10 @@ export interface OrderProcurementItemDTO {
   productId: number | null;
   sku: string;
   name: string;
+  unit: string;
   packPieces: number;
   qtyPacks: number;
+  orderedPieces: number;
   unitPriceRub: number;
   lineTotalRub: number;
   ownWarehouseQty: number;
@@ -308,6 +310,7 @@ export function getAdminOrderProcurementRadar(
         oi.sku,
         oi.name,
         oi.qty,
+        oi.unit,
         oi.unit_price_rub AS unitPriceRub,
         oi.line_total_rub AS lineTotalRub,
         COALESCE(p.pack_pieces, 1) AS packPieces
@@ -322,6 +325,7 @@ export function getAdminOrderProcurementRadar(
     sku: string;
     name: string;
     qty: number;
+    unit: string;
     unitPriceRub: number;
     lineTotalRub: number;
     packPieces: number;
@@ -388,18 +392,22 @@ export function getAdminOrderProcurementRadar(
     const bestBuyoutPriceRub = bestOffer ? bestOffer.priceRub : null;
     const bestBuyoutCompetitorName = bestOffer ? bestOffer.competitorName : null;
 
-    // Оценочная себестоимость 1 упаковки: если есть свой склад — себестоимость 1 шт × pack_pieces; иначе лучшая перекупка (уже за уп.)
-    const effectivePackCost =
+    const isPieceUnit = (it.unit || "").toLowerCase().startsWith("шт");
+    const orderedPieces = isPieceUnit ? it.qty : it.qty * packPieces;
+
+    // Оценочная себестоимость всей строки (работает точно и для штучных заказов 'шт', и для архивных 'уп')
+    const lineCost =
       ownWarehouseQty > 0 && ownWarehouseCostRub > 0
-        ? ownWarehousePackCostRub
-        : bestBuyoutPriceRub;
+        ? ownWarehouseCostRub * orderedPieces
+        : bestBuyoutPriceRub !== null && bestBuyoutPriceRub > 0
+          ? (bestBuyoutPriceRub / packPieces) * orderedPieces
+          : null;
 
     let estimatedProfitRub: number | null = null;
     let estimatedMarginPct: number | null = null;
     let riskLevel: OrderProcurementItemDTO["riskLevel"] = "NO_DATA";
 
-    if (effectivePackCost !== null && effectivePackCost > 0) {
-      const lineCost = effectivePackCost * it.qty;
+    if (lineCost !== null && lineCost > 0) {
       totalEstimatedCostRub += lineCost;
       estimatedProfitRub = Math.round((it.lineTotalRub - lineCost) * 100) / 100;
       estimatedMarginPct =
@@ -417,8 +425,10 @@ export function getAdminOrderProcurementRadar(
       productId: it.productId,
       sku: it.sku,
       name: it.name,
+      unit: isPieceUnit ? "шт" : "уп",
       packPieces,
       qtyPacks: it.qty,
+      orderedPieces,
       unitPriceRub: it.unitPriceRub,
       lineTotalRub: it.lineTotalRub,
       ownWarehouseQty,
