@@ -109,6 +109,9 @@ export default function SiteFooter() {
           <Link href="/calculator" className="hover:text-amber-400">
             Калькулятор веса
           </Link>
+          <Link href="/account" className="hover:text-amber-400">
+            Личный кабинет
+          </Link>
           <Link href="/about" className="hover:text-amber-400">
             О компании и доставке
           </Link>

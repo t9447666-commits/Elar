@@ -1146,6 +1146,12 @@ export default function CaliperTerminal({
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs sm:text-[13px] font-mono">
             <Link
+              href="/account"
+              className="px-2.5 py-1.5 rounded bg-emerald-700/80 hover:bg-emerald-600 text-white border border-emerald-500/50 transition-colors font-semibold"
+            >
+              Кабинет ЮЛ/ИП
+            </Link>
+            <Link
               href="/about#delivery"
               className="px-2.5 py-1.5 rounded bg-[#1e293b] hover:bg-slate-700 text-amber-300 hover:text-amber-200 border border-slate-700 transition-colors font-semibold"
             >

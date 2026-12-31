@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getCurrentCustomerProfile } from "@/lib/auth/customer-auth";
 import { getDb } from "@/lib/db";
 import { validateRussianInn } from "@/lib/integrations/dadata";
 import {
@@ -100,6 +101,15 @@ export async function POST(request: NextRequest) {
 
     // 4. Серверный пересчет штучных цен и веса из БД (никогда не верим ценам клиента)
     const db = getDb();
+    const customerProfile = await getCurrentCustomerProfile().catch(() => null);
+    const clientInnDiscountRow = db
+      .prepare(
+        "SELECT discount_percent AS pct FROM manager_discounts WHERE scope = 'CLIENT_INN' AND target_key = ? LIMIT 1"
+      )
+      .get(innCheck.inn) as { pct: number } | undefined;
+    const clientInnDiscountPct = clientInnDiscountRow?.pct
+      ? Math.min(Math.max(Number(clientInnDiscountRow.pct), 0), 40)
+      : 0;
     const findProdStmt = db.prepare(`
       SELECT id, sku, name, pack_pieces, price_per_pack_rub, price_per_piece_rub,
              manager_discount_percent, pack_weight_kg, weight_per_1000_kg
@@ -153,7 +163,11 @@ export async function POST(request: NextRequest) {
 
       if (!Number.isFinite(pieces) || pieces <= 0) continue;
 
-      const factor = Math.max(0, 1 - (prod.manager_discount_percent || 0) / 100);
+      const effectiveDiscount = Math.max(
+        prod.manager_discount_percent || 0,
+        clientInnDiscountPct
+      );
+      const factor = Math.max(0, 1 - effectiveDiscount / 100);
       const rawPiecePrice =
         prod.price_per_piece_rub > 0
           ? prod.price_per_piece_rub
@@ -180,7 +194,7 @@ export async function POST(request: NextRequest) {
         name: prod.name,
         pieces,
         unitPriceRub: unitPrice,
-        discountPct: prod.manager_discount_percent || 0,
+        discountPct: effectiveDiscount,
         lineTotalRub: lineTotal,
         sourceDecision: onOwnWarehouse ? "OWN_WAREHOUSE" : "COMPETITOR_BUYOUT",
       });
@@ -212,11 +226,11 @@ export async function POST(request: NextRequest) {
       INSERT INTO orders (
         order_number, channel, customer_inn, customer_kpp, customer_name,
         contact_name, contact_phone, contact_email, delivery_comment, utm_summary,
-        total_rub, total_weight_kg, status
+        total_rub, total_weight_kg, customer_id, status
       ) VALUES (
         @orderNumber, 'SITE', @inn, @kpp, @companyName,
         @contactName, @phone, @email, @deliveryComment, @utmSummary,
-        @totalRub, @totalWeightKg, 'NEW'
+        @totalRub, @totalWeightKg, @customerId, 'NEW'
       )
       RETURNING id
     `);
@@ -244,6 +258,7 @@ export async function POST(request: NextRequest) {
         utmSummary: utmSummaryClean,
         totalRub,
         totalWeightKg,
+        customerId: customerProfile?.id ?? null,
       }) as { id: number };
 
       for (const item of verifiedLines) {

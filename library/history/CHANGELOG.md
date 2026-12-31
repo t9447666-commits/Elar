@@ -1,5 +1,18 @@
 # Летопись версий проекта ELAR (`elar.group`)
 
+## [1.5.0] — 2026-12-31 (Блок 11: Личный кабинет B2B /account и рассылка поступлений с Excel #6, #9)
+### Сделано:
+- **Схема БД и беспарольная авторизация ЛК:**
+  - В [schema.ts](file:///Users/das/Projects/ELAR/src/lib/db/schema.ts) добавлены таблицы `b2b_customers`, `customer_otp_challenges`, `newsletter_campaigns`, `newsletter_deliveries` и `orders.customer_id`.
+  - В [customer-auth.ts](file:///Users/das/Projects/ELAR/src/lib/auth/customer-auth.ts) и [smtp-mailer.ts](file:///Users/das/Projects/ELAR/src/lib/integrations/smtp-mailer.ts) реализована беспарольная авторизация по E-mail + одноразовому 6-значному коду (с защитой HMAC, `honeypot`, `rate limiting` и Double Opt-In по 152-ФЗ РФ / ФЗ-38).
+  - Созданы API [api/account/auth/route.ts](file:///Users/das/Projects/ELAR/src/app/api/account/auth/route.ts), [api/account/profile/route.ts](file:///Users/das/Projects/ELAR/src/app/api/account/profile/route.ts) и [api/account/unsubscribe/route.ts](file:///Users/das/Projects/ELAR/src/app/api/account/unsubscribe/route.ts).
+- **Личный кабинет `/account` и интеграция с витриной:**
+  - Созданы [account/page.tsx](file:///Users/das/Projects/ELAR/src/app/account/page.tsx) и [CustomerAccountClient.tsx](file:///Users/das/Projects/ELAR/src/components/CustomerAccountClient.tsx): карточка ЮЛ/ИП, персональная скидка `CLIENT_INN`, управление подпиской на новинки, история заказов и кнопка **«Повторить заказ в 1 клик»**.
+  - В [CheckoutModal.tsx](file:///Users/das/Projects/ELAR/src/components/CheckoutModal.tsx) и [api/orders/route.ts](file:///Users/das/Projects/ELAR/src/app/api/orders/route.ts) подключены автоподстановка реквизитов из ЛК, применение персональной скидки клиента и предложение сохранить кабинет после заказа; в [CaliperTerminal.tsx](file:///Users/das/Projects/ELAR/src/components/CaliperTerminal.tsx) и [SiteFooter.tsx](file:///Users/das/Projects/ELAR/src/components/SiteFooter.tsx) добавлена кнопка «Кабинет ЮЛ/ИП».
+  - В [CookieBanner.tsx](file:///Users/das/Projects/ELAR/src/components/CookieBanner.tsx) и [privacy/page.tsx](file:///Users/das/Projects/ELAR/src/app/privacy/page.tsx) убраны оставшиеся упоминания «паллеты отгрузки».
+- **Пульт рассылок и постоянных клиентов в `/admin`:**
+  - В [admin-queries.ts](file:///Users/das/Projects/ELAR/src/lib/db/admin-queries.ts), [api/admin/customers/route.ts](file:///Users/das/Projects/ELAR/src/app/api/admin/customers/route.ts), [api/admin/newsletter/route.ts](file:///Users/das/Projects/ELAR/src/app/api/admin/newsletter/route.ts) и [AdminDashboard.tsx](file:///Users/das/Projects/ELAR/src/components/AdminDashboard.tsx) добавлены вкладки **«🏢 Постоянные клиенты»** (назначение персональных скидок и доверенного ИНН) и **«📧 Рассылка поступлений»** (подбор складских позиций, тест менеджеру, фоновая рассылка с `List-Unsubscribe` и прикреплённым `.xlsx`-файлом).
+
 ## [1.4.0] — 2026-12-31 (Блок 10: Большой спринт по фидбэкам отдела продаж #7, #8, #10–#23)
 ### Сделано:
 - **Поисковое ядро, разделение DIN/ГОСТ и сортировка (`#13`, `#14`, `#19`):**

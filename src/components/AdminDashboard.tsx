@@ -4,10 +4,13 @@ import Link from "next/link";
 import React, { useState } from "react";
 import type { AdminRole } from "@/lib/auth/admin-auth";
 import type {
+  AdminCustomerRow,
   AdminDiscountRow,
   AdminOrderRow,
   AdminWarehouseRow,
   ManagerFeedbackRow,
+  NewsletterArrivalItem,
+  NewsletterCampaignRow,
 } from "@/lib/db/admin-queries";
 
 interface AdminDashboardProps {
@@ -51,7 +54,13 @@ export default function AdminDashboard({
   const [authLoading, setAuthLoading] = useState(false);
 
   const [tab, setTab] = useState<
-    "orders" | "discounts" | "warehouse" | "radar" | "feedback"
+    | "orders"
+    | "discounts"
+    | "warehouse"
+    | "customers"
+    | "newsletter"
+    | "radar"
+    | "feedback"
   >("orders");
   const [orders, setOrders] = useState<AdminOrderRow[]>(initialOrders);
   const [discounts, setDiscounts] =
@@ -79,6 +88,104 @@ export default function AdminDashboard({
   const [compCode, setCompCode] = useState(competitors[1]?.code || "opm");
   const [csvText, setCsvText] = useState("");
   const [importStatus, setImportStatus] = useState<string | null>(null);
+
+  // Постоянные клиенты ЛК и рассылка новых поступлений
+  const [customers, setCustomers] = useState<AdminCustomerRow[]>([]);
+  const [custStatus, setCustStatus] = useState<string | null>(null);
+  const [nlQuery, setNlQuery] = useState("");
+  const [nlCandidates, setNlCandidates] = useState<NewsletterArrivalItem[]>([]);
+  const [nlSelectedSkus, setNlSelectedSkus] = useState<string[]>([]);
+  const [nlSubject, setNlSubject] = useState(
+    "Новые поступления крепежа на склад Ломоносов / Петергоф — ELAR.GROUP"
+  );
+  const [nlIntro, setNlIntro] = useState(
+    "Поступили ходовые типоразмеры крепежа и метизов на наш склад. Отгрузка в день оплаты по безналичному расчёту с НДС 22%."
+  );
+  const [nlTestEmail, setNlTestEmail] = useState("sale@elar.group");
+  const [nlCampaigns, setNlCampaigns] = useState<NewsletterCampaignRow[]>([]);
+  const [nlSubscribersCount, setNlSubscribersCount] = useState(0);
+  const [nlStatus, setNlStatus] = useState<string | null>(null);
+  const [nlLoading, setNlLoading] = useState(false);
+
+  async function loadCustomersAndNewsletter(searchQ = nlQuery) {
+    const [cRes, nRes] = await Promise.all([
+      fetch("/api/admin/customers"),
+      fetch(`/api/admin/newsletter?q=${encodeURIComponent(searchQ)}`),
+    ]);
+    if (cRes.ok) {
+      const cData = (await cRes.json()) as { items?: AdminCustomerRow[] };
+      if (cData.items) setCustomers(cData.items);
+    }
+    if (nRes.ok) {
+      const nData = (await nRes.json()) as {
+        candidates?: NewsletterArrivalItem[];
+        campaigns?: NewsletterCampaignRow[];
+        subscribersCount?: number;
+      };
+      if (nData.candidates) setNlCandidates(nData.candidates);
+      if (nData.campaigns) setNlCampaigns(nData.campaigns);
+      if (typeof nData.subscribersCount === "number") {
+        setNlSubscribersCount(nData.subscribersCount);
+      }
+    }
+  }
+
+  async function handleUpdateCustomer(
+    customerId: number,
+    patch: { isVerifiedInn?: boolean; personalDiscountPercent?: number }
+  ) {
+    setCustStatus(null);
+    const res = await fetch("/api/admin/customers", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ customerId, ...patch }),
+    });
+    const data = (await res.json()) as {
+      ok?: boolean;
+      error?: string;
+      items?: AdminCustomerRow[];
+    };
+    if (!res.ok) {
+      setCustStatus(data.error || "Ошибка обновления клиента");
+      return;
+    }
+    if (data.items) setCustomers(data.items);
+    setCustStatus("Данные постоянного клиента обновлены.");
+  }
+
+  async function handleRunNewsletter(action: "test" | "send") {
+    setNlLoading(true);
+    setNlStatus(null);
+    try {
+      const res = await fetch("/api/admin/newsletter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          subject: nlSubject,
+          introText: nlIntro,
+          skus: nlSelectedSkus,
+          testEmail: nlTestEmail,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        message?: string;
+        campaigns?: NewsletterCampaignRow[];
+      };
+      if (!res.ok || !data.ok) {
+        setNlStatus(data.error || "Ошибка отправки рассылки");
+        return;
+      }
+      if (data.campaigns) setNlCampaigns(data.campaigns);
+      setNlStatus(data.message || "Готово");
+    } catch {
+      setNlStatus("Сетевая ошибка при отправке рассылки");
+    } finally {
+      setNlLoading(false);
+    }
+  }
 
   async function refreshAll() {
     const [oRes, dRes, wRes, fRes] = await Promise.all([
@@ -471,19 +578,33 @@ export default function AdminDashboard({
               { id: "orders", label: `Заказы и ИНН-скоринг (${orders.length})` },
               { id: "discounts", label: "Ручные скидки менеджера" },
               { id: "warehouse", label: "Свой склад ЭЛАР" },
+              { id: "customers", label: "🏢 Постоянные клиенты" },
+              { id: "newsletter", label: "📧 Рассылка поступлений" },
               ...(role === "OWNER"
                 ? [{ id: "radar", label: "Импорт прайсов конкурентов (1 клик)" }]
                 : []),
               { id: "feedback", label: `💡 Предложить доработку (${feedbackList.length})` },
             ] as ReadonlyArray<{
-              id: "orders" | "discounts" | "warehouse" | "radar" | "feedback";
+              id:
+                | "orders"
+                | "discounts"
+                | "warehouse"
+                | "customers"
+                | "newsletter"
+                | "radar"
+                | "feedback";
               label: string;
             }>
           ).map((t) => (
             <button
               key={t.id}
               type="button"
-              onClick={() => setTab(t.id)}
+              onClick={() => {
+                setTab(t.id);
+                if (t.id === "customers" || t.id === "newsletter") {
+                  void loadCustomersAndNewsletter();
+                }
+              }}
               className={`px-3.5 py-2 rounded-md text-xs sm:text-sm font-semibold border transition-colors ${
                 tab === t.id
                   ? "bg-[#0f172a] text-white border-[#0f172a]"
@@ -741,6 +862,306 @@ export default function AdminDashboard({
                   </button>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+
+        {/* 4. Постоянные клиенты ЛК */}
+        {tab === "customers" && (
+          <div className="rounded-lg bg-white border border-[#e2e8f0] p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-bold text-sm">
+                  Зарегистрированные постоянные клиенты ЛК ({customers.length})
+                </h2>
+                <p className="text-xs text-[#475569]">
+                  Управляйте персональной скидкой по ИНН и доступом ко всем счетам компании.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadCustomersAndNewsletter()}
+                className="px-3 py-1.5 rounded bg-slate-100 hover:bg-slate-200 text-xs font-mono"
+              >
+                Обновить
+              </button>
+            </div>
+
+            {custStatus && (
+              <div className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded p-2">
+                {custStatus}
+              </div>
+            )}
+
+            {customers.length === 0 ? (
+              <div className="text-xs text-[#475569] py-6 text-center">
+                Пока нет зарегистрированных кабинетов клиентов (/account).
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-100 text-[#475569] font-mono">
+                      <th className="p-2 text-left border border-slate-200">Организация / ИНН</th>
+                      <th className="p-2 text-left border border-slate-200">E-mail и контакт</th>
+                      <th className="p-2 text-center border border-slate-200">Заказов</th>
+                      <th className="p-2 text-center border border-slate-200">Рассылка</th>
+                      <th className="p-2 text-center border border-slate-200">Скидка %</th>
+                      <th className="p-2 text-center border border-slate-200">Доступ по ИНН</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {customers.map((c) => (
+                      <tr key={c.id} className="hover:bg-slate-50">
+                        <td className="p-2 border border-slate-200">
+                          <div className="font-semibold text-[#0f172a]">{c.companyName}</div>
+                          <div className="font-mono text-[11px] text-[#475569]">
+                            ИНН {c.inn} {c.trafficLight ? `· ${c.trafficLight}` : ""}
+                          </div>
+                        </td>
+                        <td className="p-2 border border-slate-200 font-mono">
+                          <div>{c.email}</div>
+                          <div className="text-[11px] text-[#475569]">
+                            {c.contactName || ""} {c.contactPhone}
+                          </div>
+                        </td>
+                        <td className="p-2 border border-slate-200 text-center font-mono font-bold">
+                          {c.ordersCount}
+                        </td>
+                        <td className="p-2 border border-slate-200 text-center font-mono">
+                          {c.newsletterSubscribed ? (
+                            <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                              Подписан
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">Нет</span>
+                          )}
+                        </td>
+                        <td className="p-2 border border-slate-200 text-center">
+                          <div className="inline-flex items-center gap-1">
+                            <input
+                              type="number"
+                              min={0}
+                              max={25}
+                              step="0.5"
+                              defaultValue={c.personalDiscountPercent}
+                              id={`cust-disc-${c.id}`}
+                              className="w-16 rounded border border-slate-300 px-1.5 py-1 text-center font-mono"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const el = document.getElementById(
+                                  `cust-disc-${c.id}`
+                                ) as HTMLInputElement | null;
+                                const val = Number.parseFloat(el?.value || "0");
+                                if (Number.isFinite(val)) {
+                                  void handleUpdateCustomer(c.id, {
+                                    personalDiscountPercent: val,
+                                  });
+                                }
+                              }}
+                              className="px-2 py-1 rounded bg-[#0f172a] text-white font-mono text-[11px]"
+                            >
+                              ОК
+                            </button>
+                          </div>
+                        </td>
+                        <td className="p-2 border border-slate-200 text-center">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleUpdateCustomer(c.id, {
+                                isVerifiedInn: !c.isVerifiedInn,
+                              })
+                            }
+                            className={`px-2 py-1 rounded font-mono text-[11px] border ${
+                              c.isVerifiedInn
+                                ? "bg-emerald-600 text-white border-emerald-700"
+                                : "bg-slate-100 text-slate-700 border-slate-300"
+                            }`}
+                          >
+                            {c.isVerifiedInn ? "Доверенный ✓" : "Только свои"}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 5. Рассылка новых поступлений с Excel */}
+        {tab === "newsletter" && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div className="lg:col-span-7 rounded-lg bg-white border border-[#e2e8f0] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-bold text-sm">
+                  Подбор позиций для рассылки ({nlSelectedSkus.length} выбрано)
+                </h2>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={nlQuery}
+                    onChange={(e) => setNlQuery(e.target.value)}
+                    placeholder="Поиск по складу / артикулу..."
+                    className="rounded border border-slate-300 px-2.5 py-1 text-xs font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void loadCustomersAndNewsletter(nlQuery)}
+                    className="px-2.5 py-1 rounded bg-[#0f172a] text-white text-xs font-mono"
+                  >
+                    Найти
+                  </button>
+                </div>
+              </div>
+
+              <div className="max-h-96 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-md">
+                {nlCandidates.map((item) => {
+                  const checked = nlSelectedSkus.includes(item.sku);
+                  return (
+                    <label
+                      key={item.sku}
+                      className={`flex items-center justify-between gap-2 p-2.5 text-xs cursor-pointer hover:bg-slate-50 ${
+                        checked ? "bg-amber-50/70" : ""
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setNlSelectedSkus((prev) =>
+                              checked
+                                ? prev.filter((s) => s !== item.sku)
+                                : [...prev, item.sku].slice(0, 40)
+                            )
+                          }
+                        />
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[#0f172a] truncate">
+                            {item.name}
+                          </div>
+                          <div className="font-mono text-[11px] text-[#475569]">
+                            #{item.sku} · Ломоносов/Петергоф:{" "}
+                            {item.lomonosovQty.toLocaleString("ru-RU")} шт.
+                          </div>
+                        </div>
+                      </div>
+                      <div className="font-mono font-bold shrink-0">
+                        {formatRub(item.pricePerPieceRub)} ₽/шт
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 space-y-4">
+              <div className="rounded-lg bg-white border border-[#e2e8f0] p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-bold text-sm">Параметры письма + Excel (.xlsx)</h2>
+                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono text-[11px] font-bold">
+                    Подписчиков: {nlSubscribersCount}
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-mono text-[#475569] mb-1">
+                    Тема письма
+                  </label>
+                  <input
+                    type="text"
+                    value={nlSubject}
+                    onChange={(e) => setNlSubject(e.target.value)}
+                    className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-mono text-[#475569] mb-1">
+                    Вводный текст менеджера
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={nlIntro}
+                    onChange={(e) => setNlIntro(e.target.value)}
+                    className="w-full rounded border border-slate-300 p-2.5 text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-mono text-[#475569] mb-1">
+                    Тестовый E-mail (для проверки)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="email"
+                      value={nlTestEmail}
+                      onChange={(e) => setNlTestEmail(e.target.value)}
+                      className="flex-1 rounded border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={nlLoading || nlSelectedSkus.length === 0}
+                      onClick={() => void handleRunNewsletter("test")}
+                      className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-900 disabled:bg-slate-300 text-white text-xs font-semibold"
+                    >
+                      Тест себе
+                    </button>
+                  </div>
+                </div>
+
+                {nlStatus && (
+                  <div className="text-xs font-mono text-blue-800 bg-blue-50 border border-blue-200 rounded p-2">
+                    {nlStatus}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={
+                    nlLoading ||
+                    nlSelectedSkus.length === 0 ||
+                    nlSubscribersCount === 0
+                  }
+                  onClick={() => void handleRunNewsletter("send")}
+                  className="w-full py-2.5 rounded bg-[#d97706] hover:bg-[#b45309] disabled:bg-slate-300 text-white text-xs font-semibold"
+                >
+                  {nlLoading
+                    ? "Запуск рассылки..."
+                    : `Отправить подписчикам (${nlSubscribersCount}) с Excel`}
+                </button>
+              </div>
+
+              {nlCampaigns.length > 0 && (
+                <div className="rounded-lg bg-white border border-[#e2e8f0] p-4 space-y-2">
+                  <h3 className="font-bold text-xs font-mono uppercase text-[#475569]">
+                    История рассылок
+                  </h3>
+                  <div className="space-y-1.5 text-xs">
+                    {nlCampaigns.map((camp) => (
+                      <div
+                        key={camp.id}
+                        className="p-2 rounded bg-slate-50 border border-slate-200 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold truncate">{camp.subject}</div>
+                          <div className="font-mono text-[11px] text-[#475569]">
+                            {camp.createdAt} · отпр. {camp.sentCount}/{camp.recipientsCount}
+                          </div>
+                        </div>
+                        <span className="px-1.5 py-0.5 rounded bg-slate-200 font-mono text-[10px]">
+                          {camp.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}

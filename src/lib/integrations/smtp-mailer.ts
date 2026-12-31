@@ -137,3 +137,100 @@ export async function sendOrderEmails(
 
   return { managerSent, clientSent };
 }
+
+export async function sendCustomerOtpEmail(params: {
+  email: string;
+  code: string;
+  companyName?: string;
+}): Promise<{ sent: boolean; devMode: boolean }> {
+  const transporter = createSmtpTransport();
+  if (!transporter) {
+    if (process.env.NODE_ENV !== "production") {
+      console.log(
+        `🔐 [ЛК OTP ЗАГЛУШКА ELAR] Email=${params.email} | Код=${params.code}`
+      );
+      return { sent: true, devMode: true };
+    }
+    return { sent: false, devMode: false };
+  }
+
+  const fromUser = process.env.SMTP_USER?.trim() || COMPANY_REQUISITES.email;
+  const fromHeader = `${COMPANY_REQUISITES.brand} (${COMPANY_REQUISITES.shortName}) <${fromUser}>`;
+  const text = [
+    `Код входа в Личный кабинет ELAR.GROUP: ${params.code}`,
+    "",
+    params.companyName ? `Организация: ${params.companyName}` : "",
+    "Код действителен 10 минут. Никому не сообщайте этот код.",
+    "",
+    `Если вы не запрашивали вход на ${COMPANY_REQUISITES.brand}, просто проигнорируйте это письмо.`,
+    `Служба поддержки: ${COMPANY_REQUISITES.phoneDisplay} · ${COMPANY_REQUISITES.email}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  try {
+    await transporter.sendMail({
+      from: fromHeader,
+      to: params.email,
+      subject: `Код входа в кабинет ${COMPANY_REQUISITES.brand}: ${params.code}`,
+      text,
+    });
+    return { sent: true, devMode: false };
+  } catch (err) {
+    console.warn("SMTP customer OTP error:", err);
+    return { sent: false, devMode: false };
+  }
+}
+
+export async function sendNewsletterEmail(params: {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  unsubscribeUrl: string;
+  attachment?: { filename: string; content: Buffer };
+}): Promise<{ ok: boolean; error?: string }> {
+  const transporter = createSmtpTransport();
+  if (!transporter) {
+    if (process.env.NODE_ENV !== "production") {
+      console.log(
+        `📧 [РАССЫЛКА ЗАГЛУШКА] Кому=${params.to} | Тема=${params.subject}`
+      );
+      return { ok: true };
+    }
+    return { ok: false, error: "SMTP не настроен на сервере" };
+  }
+
+  const fromUser = process.env.SMTP_USER?.trim() || COMPANY_REQUISITES.email;
+  const fromHeader = `${COMPANY_REQUISITES.brand} (${COMPANY_REQUISITES.shortName}) <${fromUser}>`;
+
+  try {
+    await transporter.sendMail({
+      from: fromHeader,
+      to: params.to,
+      subject: params.subject,
+      text: params.text,
+      html: params.html,
+      headers: {
+        "List-Unsubscribe": `<${params.unsubscribeUrl}>`,
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      },
+      attachments: params.attachment
+        ? [
+            {
+              filename: params.attachment.filename,
+              content: params.attachment.content,
+              contentType:
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            },
+          ]
+        : undefined,
+    });
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}

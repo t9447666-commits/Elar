@@ -154,6 +154,7 @@ CREATE TABLE IF NOT EXISTS orders (
   utm_summary TEXT,
   total_rub REAL NOT NULL,
   total_weight_kg REAL NOT NULL DEFAULT 0,
+  customer_id INTEGER,
   status TEXT NOT NULL DEFAULT 'NEW' CHECK (status IN ('NEW', 'IN_REVIEW', 'INVOICED', 'PAID', 'SHIPPED', 'CANCELLED')),
   manager_note TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -259,6 +260,64 @@ CREATE TABLE IF NOT EXISTS admin_otp_challenges (
   expires_at INTEGER NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS b2b_customers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL UNIQUE,
+  inn TEXT NOT NULL,
+  kpp TEXT,
+  company_name TEXT NOT NULL,
+  entity_type TEXT NOT NULL DEFAULT 'UL' CHECK (entity_type IN ('UL', 'IP')),
+  contact_name TEXT,
+  contact_phone TEXT NOT NULL DEFAULT '',
+  default_delivery_address TEXT,
+  is_verified_inn INTEGER NOT NULL DEFAULT 0,
+  newsletter_subscribed INTEGER NOT NULL DEFAULT 0,
+  newsletter_categories_json TEXT NOT NULL DEFAULT '[]',
+  newsletter_consent_at TEXT,
+  newsletter_consent_ip TEXT,
+  unsubscribe_token TEXT NOT NULL UNIQUE,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_login_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_b2b_customers_inn ON b2b_customers(inn);
+CREATE INDEX IF NOT EXISTS idx_b2b_customers_sub ON b2b_customers(newsletter_subscribed, is_active);
+
+CREATE TABLE IF NOT EXISTS customer_otp_challenges (
+  challenge_id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  payload_json TEXT,
+  expires_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS newsletter_campaigns (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  subject TEXT NOT NULL,
+  intro_text TEXT NOT NULL DEFAULT '',
+  items_json TEXT NOT NULL DEFAULT '[]',
+  recipients_count INTEGER NOT NULL DEFAULT 0,
+  sent_count INTEGER NOT NULL DEFAULT 0,
+  failed_count INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'SENDING', 'COMPLETED', 'FAILED')),
+  created_by TEXT NOT NULL DEFAULT 'MANAGER',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS newsletter_deliveries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  campaign_id INTEGER NOT NULL REFERENCES newsletter_campaigns(id) ON DELETE CASCADE,
+  customer_id INTEGER NOT NULL REFERENCES b2b_customers(id) ON DELETE CASCADE,
+  email TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('SENT', 'FAILED')),
+  error_text TEXT,
+  sent_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(campaign_id, customer_id)
 );
 `;
 
@@ -521,6 +580,9 @@ export function initializeSchema(db: Database.Database): {
   }
   if (!orderCols.some((c) => c.name === "utm_summary")) {
     db.exec("ALTER TABLE orders ADD COLUMN utm_summary TEXT");
+  }
+  if (!orderCols.some((c) => c.name === "customer_id")) {
+    db.exec("ALTER TABLE orders ADD COLUMN customer_id INTEGER");
   }
 
   const tablesRow = db

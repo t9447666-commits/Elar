@@ -502,3 +502,166 @@ export function updateManagerFeedbackStatus(id: number, status: string): void {
     id
   );
 }
+
+export interface AdminCustomerRow {
+  id: number;
+  email: string;
+  inn: string;
+  kpp: string | null;
+  companyName: string;
+  entityType: "UL" | "IP";
+  contactName: string | null;
+  contactPhone: string;
+  defaultDeliveryAddress: string | null;
+  isVerifiedInn: boolean;
+  newsletterSubscribed: boolean;
+  personalDiscountPercent: number;
+  ordersCount: number;
+  trafficLight: "GREEN" | "YELLOW" | "RED" | null;
+  createdAt: string;
+  lastLoginAt: string;
+}
+
+export function getAdminCustomersList(limit = 100): AdminCustomerRow[] {
+  const db = getDb();
+  const rows = db
+    .prepare(
+      `SELECT
+        bc.id, bc.email, bc.inn, bc.kpp, bc.company_name AS companyName,
+        bc.entity_type AS entityType, bc.contact_name AS contactName,
+        bc.contact_phone AS contactPhone,
+        bc.default_delivery_address AS defaultDeliveryAddress,
+        bc.is_verified_inn AS isVerifiedInn,
+        bc.newsletter_subscribed AS newsletterSubscribed,
+        bc.created_at AS createdAt, bc.last_login_at AS lastLoginAt,
+        COALESCE((SELECT md.discount_percent FROM manager_discounts md WHERE md.scope = 'CLIENT_INN' AND md.target_key = bc.inn LIMIT 1), 0) AS personalDiscountPercent,
+        (SELECT COUNT(*) FROM orders o WHERE o.customer_id = bc.id OR (bc.is_verified_inn = 1 AND o.customer_inn = bc.inn)) AS ordersCount,
+        (SELECT sc.traffic_light FROM inn_scoring_cache sc WHERE sc.inn = bc.inn LIMIT 1) AS trafficLight
+       FROM b2b_customers bc
+       WHERE bc.is_active = 1
+       ORDER BY bc.id DESC
+       LIMIT ?`
+    )
+    .all(limit) as Array<
+    Omit<AdminCustomerRow, "isVerifiedInn" | "newsletterSubscribed"> & {
+      isVerifiedInn: number;
+      newsletterSubscribed: number;
+    }
+  >;
+
+  return rows.map((r) => ({
+    ...r,
+    isVerifiedInn: r.isVerifiedInn === 1,
+    newsletterSubscribed: r.newsletterSubscribed === 1,
+  }));
+}
+
+export function updateAdminCustomerSettings(params: {
+  customerId: number;
+  isVerifiedInn?: boolean;
+  personalDiscountPercent?: number;
+  updatedBy: string;
+}): void {
+  const db = getDb();
+  const cust = db
+    .prepare("SELECT id, inn FROM b2b_customers WHERE id = ? LIMIT 1")
+    .get(params.customerId) as { id: number; inn: string } | undefined;
+  if (!cust) throw new Error("Клиент не найден");
+
+  if (typeof params.isVerifiedInn === "boolean") {
+    db.prepare("UPDATE b2b_customers SET is_verified_inn = ? WHERE id = ?").run(
+      params.isVerifiedInn ? 1 : 0,
+      cust.id
+    );
+  }
+
+  if (
+    typeof params.personalDiscountPercent === "number" &&
+    Number.isFinite(params.personalDiscountPercent)
+  ) {
+    const pct = Math.min(Math.max(params.personalDiscountPercent, 0), 25);
+    if (pct <= 0) {
+      db.prepare(
+        "DELETE FROM manager_discounts WHERE scope = 'CLIENT_INN' AND target_key = ?"
+      ).run(cust.inn);
+    } else {
+      db.prepare(
+        `INSERT INTO manager_discounts (scope, target_key, discount_percent, comment, updated_by, updated_at)
+         VALUES ('CLIENT_INN', ?, ?, 'Персональная скидка клиента ЛК', ?, datetime('now'))
+         ON CONFLICT(scope, target_key) DO UPDATE SET
+           discount_percent = excluded.discount_percent,
+           updated_by = excluded.updated_by,
+           updated_at = datetime('now')`
+      ).run(cust.inn, pct, params.updatedBy);
+    }
+  }
+}
+
+export interface NewsletterArrivalItem {
+  sku: string;
+  slug: string;
+  name: string;
+  standardCode: string | null;
+  pricePerPieceRub: number;
+  lomonosovQty: number;
+}
+
+export interface NewsletterCampaignRow {
+  id: number;
+  subject: string;
+  recipientsCount: number;
+  sentCount: number;
+  failedCount: number;
+  status: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export function getWarehouseArrivalCandidates(
+  q: string,
+  limit = 40
+): NewsletterArrivalItem[] {
+  const db = getDb();
+  const pat = q.trim() ? `%${q.trim().toLowerCase()}%` : null;
+  const rows = db
+    .prepare(
+      `SELECT
+        p.sku, p.slug, p.name, s.code AS standardCode,
+        CASE
+          WHEN p.price_per_piece_rub > 0 THEN p.price_per_piece_rub
+          ELSE p.price_per_pack_rub / MAX(1, COALESCE(p.pack_pieces, 1))
+        END AS pricePerPieceRub,
+        COALESCE(SUM(ws.qty_available), 0) AS lomonosovQty
+       FROM products p
+       LEFT JOIN standards s ON s.id = p.standard_id
+       LEFT JOIN warehouse_stock ws ON ws.product_id = p.id AND ws.qty_available > 0
+       WHERE p.is_active = 1
+         AND p.is_frozen = 0
+         AND p.price_per_pack_rub > 0
+         ${pat ? "AND (LOWER(p.name) LIKE ? OR LOWER(p.sku) LIKE ?)" : "AND ws.qty_available > 0"}
+       GROUP BY p.id
+       ORDER BY lomonosovQty DESC, p.updated_at DESC, p.id DESC
+       LIMIT ?`
+    )
+    .all(...(pat ? [pat, pat, limit] : [limit])) as NewsletterArrivalItem[];
+
+  return rows.map((r) => ({
+    ...r,
+    pricePerPieceRub: Math.round(r.pricePerPieceRub * 10000) / 10000,
+    lomonosovQty: Math.round(r.lomonosovQty),
+  }));
+}
+
+export function getNewsletterCampaigns(limit = 20): NewsletterCampaignRow[] {
+  const db = getDb();
+  return db
+    .prepare(
+      `SELECT id, subject, recipients_count AS recipientsCount,
+              sent_count AS sentCount, failed_count AS failedCount,
+              status, created_by AS createdBy, created_at AS createdAt
+       FROM newsletter_campaigns
+       ORDER BY id DESC
+       LIMIT ?`
+    )
+    .all(limit) as NewsletterCampaignRow[];
+}

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import Link from "next/link";
+import React, { useEffect, useState } from "react";
 import {
   getStoredUtmSummary,
   pushEcomPurchase,
@@ -48,12 +49,50 @@ export default function CheckoutModal({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [accountDiscountPct, setAccountDiscountPct] = useState(0);
+  const [isLoggedAccount, setIsLoggedAccount] = useState(false);
   const [createdOrder, setCreatedOrder] = useState<{
     orderNumber: string;
     quoteUrl?: string;
     totalRub: number;
     totalWeightKg: number;
   } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/account/profile")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data?.authenticated || !data.profile) return;
+        const p = data.profile as {
+          inn?: string;
+          kpp?: string | null;
+          companyName?: string;
+          contactName?: string | null;
+          contactPhone?: string;
+          email?: string;
+          defaultDeliveryAddress?: string | null;
+          personalDiscountPercent?: number;
+        };
+        setIsLoggedAccount(true);
+        if (p.inn) setInn((prev) => prev || p.inn!);
+        if (p.kpp) setKpp((prev) => prev || p.kpp!);
+        if (p.companyName) setCompanyName((prev) => prev || p.companyName!);
+        if (p.contactName) setContactName((prev) => prev || p.contactName!);
+        if (p.contactPhone) setPhone((prev) => prev || p.contactPhone!);
+        if (p.email) setEmail((prev) => prev || p.email!);
+        if (p.defaultDeliveryAddress) {
+          setAddress((prev) => prev || p.defaultDeliveryAddress!);
+        }
+        if (p.personalDiscountPercent && p.personalDiscountPercent > 0) {
+          setAccountDiscountPct(p.personalDiscountPercent);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleInnLookup(raw: string) {
     const clean = raw.replace(/\D/g, "").slice(0, 12);
@@ -234,9 +273,24 @@ export default function CheckoutModal({
                 Вернуться в терминал
               </button>
             </div>
+            {!isLoggedAccount && (
+              <div className="pt-2 border-t border-slate-200 text-xs text-slate-600">
+                <Link
+                  href="/account"
+                  className="text-[#1d4ed8] hover:underline font-semibold"
+                >
+                  Сохранить кабинет постоянного клиента и подписаться на новинки →
+                </Link>
+              </div>
+            )}
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="p-5 space-y-3.5 text-sm">
+            {accountDiscountPct > 0 && (
+              <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-mono text-emerald-800">
+                ✓ Применена ваша персональная скидка постоянного клиента: −{accountDiscountPct}% (пересчитается при выставлении счёта)
+              </div>
+            )}
             {/* Сводка заказа */}
             <div className="rounded-lg bg-[#f8fafc] border border-[#e2e8f0] p-3 flex items-center justify-between font-mono text-xs">
               <span>Позиций: {items.length}</span>

@@ -53,7 +53,7 @@ export default function CookieBanner() {
     >
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <p className="text-xs leading-relaxed text-slate-200 flex-1">
-          ELAR.GROUP использует технические файлы cookie (для паллеты отгрузки и
+          ELAR.GROUP использует технические файлы cookie (для сохранения заказа и
           защиты каталога) и Яндекс.Метрику. Подробнее — в{" "}
           <Link
             href="/privacy"
