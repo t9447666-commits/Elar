@@ -1152,6 +1152,12 @@ export default function CaliperTerminal({
               Кабинет ЮЛ/ИП
             </Link>
             <Link
+              href="/calculator"
+              className="hidden sm:inline-block px-2.5 py-1.5 rounded bg-[#1e293b] hover:bg-slate-700 text-sky-300 hover:text-sky-200 border border-slate-700 transition-colors font-semibold"
+            >
+              Калькулятор
+            </Link>
+            <Link
               href="/about#delivery"
               className="px-2.5 py-1.5 rounded bg-[#1e293b] hover:bg-slate-700 text-amber-300 hover:text-amber-200 border border-slate-700 transition-colors font-semibold"
             >

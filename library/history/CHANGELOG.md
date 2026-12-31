@@ -1,5 +1,10 @@
 # Летопись версий проекта ELAR (`elar.group`)
 
+## [1.6.0] — 2026-12-31 (Блок 12: Инженерный Супер-Калькулятор крепежа /calculator #5)
+### Сделано:
+- Создан API [api/catalog/calculator/route.ts](file:///Users/das/Projects/ELAR/src/app/api/catalog/calculator/route.ts) с 2 режимами: живой поиск позиций с весом `weight_per_1000_kg` и инженерный конструктор болтового узла (расчёт длины болта по толщине пакета, момента затяжки, диаметра отверстия и подбор реальных SKU комплекта Болт + Гайка + Шайбы).
+- Полностью обновлён [WeightCalculator.tsx](file:///Users/das/Projects/ELAR/src/components/WeightCalculator.tsx) и [calculator/page.tsx](file:///Users/das/Projects/ELAR/src/app/calculator/page.tsx) с добавлением комплекта или расчётного количества в «Ваш заказ» в 1 клик, а также выведена кнопка «Калькулятор» в шапку [CaliperTerminal.tsx](file:///Users/das/Projects/ELAR/src/components/CaliperTerminal.tsx).
+
 ## [1.5.0] — 2026-12-31 (Блок 11: Личный кабинет B2B /account и рассылка поступлений с Excel #6, #9)
 ### Сделано:
 - **Схема БД и беспарольная авторизация ЛК:**

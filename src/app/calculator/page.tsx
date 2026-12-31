@@ -5,9 +5,9 @@ import Link from "next/link";
 import WeightCalculator from "@/components/WeightCalculator";
 
 export const metadata: Metadata = {
-  title: "Калькулятор крепежа шт ↔ кг ↔ уп. — ELAR.GROUP",
+  title: "Инженерный калькулятор крепежа шт ↔ кг и расчёт болтового узла — ELAR.GROUP",
   description:
-    "Инженерный B2B-калькулятор перевода крепежа и метизов: штуки в килограммы и заводские упаковки для расчёта веса груза в ТК.",
+    "Профессиональный B2B-калькулятор крепежа ELAR.GROUP: расчёт длины болта, подбор комплекта (болт + гайка + шайбы), момент затяжки и перевод шт ↔ кг по живой базе с ценами.",
   alternates: { canonical: "/calculator" },
 };
 
@@ -34,7 +34,7 @@ export default function CalculatorPage() {
 
       <main className="max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6 flex-1">
         <h1 className="text-2xl sm:text-3xl font-bold text-[#0f172a]">
-          Калькулятор крепежа: шт ↔ кг ↔ упаковки
+          Инженерный калькулятор крепежа ELAR.GROUP
         </h1>
         <WeightCalculator />
       </main>
