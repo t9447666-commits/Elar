@@ -550,6 +550,90 @@ export interface PackagingPricesResult {
 }
 
 /**
+ * Оценивает физически правдоподобную массу 1000 шт. стального крепежа (кг)
+ * и исправляет распространённые ошибки поставщиков (граммы вместо кг, вес коробки вместо 1000 шт).
+ */
+export function sanitizeAndEstimateWeightPer1000Kg(params: {
+  name?: string | null;
+  diameter?: string | null;
+  lengthMm?: number | null;
+  rawWeightPer1000Kg?: number | null;
+  packPieces?: number | null;
+}): number {
+  const raw =
+    params.rawWeightPer1000Kg && Number.isFinite(params.rawWeightPer1000Kg) && params.rawWeightPer1000Kg > 0
+      ? params.rawWeightPer1000Kg
+      : 0;
+  const packPieces =
+    params.packPieces && Number.isFinite(params.packPieces) && params.packPieces > 0
+      ? Math.round(params.packPieces)
+      : 1;
+
+  const diaNum = params.diameter
+    ? Number.parseFloat(params.diameter.replace(/^[MМ]/i, "").replace(",", "."))
+    : NaN;
+  const lenNum =
+    params.lengthMm && Number.isFinite(params.lengthMm) && params.lengthMm > 0
+      ? params.lengthMm
+      : NaN;
+  const lower = (params.name || "").toLowerCase();
+
+  let est = 0;
+  if (Number.isFinite(diaNum) && diaNum >= 1.5 && diaNum <= 64) {
+    if (/(?:^|\s)гайк/.test(lower)) {
+      est = 0.011 * Math.pow(diaNum, 2.65);
+    } else if (/(?:^|\s)шайб/.test(lower)) {
+      est = /пружин|гровер|127|6402/.test(lower)
+        ? 0.0034 * Math.pow(diaNum, 2.4)
+        : 0.0042 * Math.pow(diaNum, 2.45);
+    } else if (Number.isFinite(lenNum)) {
+      const areaMm2 = (Math.PI * diaNum * diaNum) / 4;
+      if (/шпильк|штанг|975|976/.test(lower)) {
+        est = areaMm2 * lenNum * 0.00785 * 0.85;
+      } else if (/саморез|шуруп/.test(lower)) {
+        est = areaMm2 * lenNum * 0.00785 * 0.62;
+      } else if (/анкер/.test(lower)) {
+        est = areaMm2 * (lenNum + 1.5 * diaNum) * 0.00785 * 1.15;
+      } else {
+        est = areaMm2 * (lenNum + 1.15 * diaNum) * 0.00785 * 0.9;
+      }
+    }
+  }
+
+  if (est > 0) {
+    const minOk = est * 0.25;
+    const maxOk = est * 3.8;
+    if (raw >= minOk && raw <= maxOk) {
+      return Math.round(raw * 1000) / 1000;
+    }
+    if (raw > 0) {
+      const div1000 = raw / 1000;
+      if (div1000 >= minOk && div1000 <= maxOk) {
+        return Math.round(div1000 * 1000) / 1000;
+      }
+      if (packPieces > 1) {
+        const divPack = raw / packPieces;
+        if (divPack >= minOk && divPack <= maxOk) {
+          return Math.round(divPack * 1000) / 1000;
+        }
+      }
+    }
+    return Math.round(est * 1000) / 1000;
+  }
+
+  // Если диаметр/длина не распознаны, защищаем от очевидных граммов (> 1500 кг на 1000 шт)
+  if (raw > 1500) {
+    const divPack = packPieces > 1 ? raw / packPieces : 0;
+    if (divPack >= 0.05 && divPack <= 1500) {
+      return Math.round(divPack * 1000) / 1000;
+    }
+    return Math.round((raw / 1000) * 1000) / 1000;
+  }
+
+  return Math.round(raw * 1000) / 1000;
+}
+
+/**
  * Двусторонний пересчет цен "Упаковка <-> Штуки <-> 1000 шт <-> КГ".
  * Входная benchmarkPackPriceRub — цена эталона за 1 тарное место (упаковку).
  */
@@ -560,16 +644,14 @@ export function calculatePackAndUnitPrices(params: {
   quantityInPackaging: number | null;
   countInPackage: number | null;
   weightPer1000Kg: number | null;
+  name?: string | null;
+  diameter?: string | null;
+  lengthMm?: number | null;
 }): PackagingPricesResult {
   const discountedPackPrice =
     Math.round(
       params.benchmarkPriceRub * (1 - params.discountPercent / 100) * 100
     ) / 100;
-
-  const weightPer1000Kg =
-    params.weightPer1000Kg && params.weightPer1000Kg > 0
-      ? params.weightPer1000Kg
-      : 0;
 
   const unitNorm = params.unit.toLowerCase().trim();
   let packPieces =
@@ -590,6 +672,14 @@ export function calculatePackAndUnitPrices(params: {
   ) {
     packPieces = Math.round(params.quantityInPackaging);
   }
+
+  const weightPer1000Kg = sanitizeAndEstimateWeightPer1000Kg({
+    name: params.name,
+    diameter: params.diameter,
+    lengthMm: params.lengthMm,
+    rawWeightPer1000Kg: params.weightPer1000Kg,
+    packPieces,
+  });
 
   // Если вес упаковки не задан, но известен вес 1000 шт и число штук в упаковке
   if (packWeightKg <= 0 && weightPer1000Kg > 0 && packPieces > 0) {

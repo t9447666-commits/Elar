@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  getCalculatorCascadeOptions,
   searchPublicProductsAdvanced,
   type PublicProductDTO,
 } from "@/lib/db/public-queries";
@@ -39,12 +40,49 @@ const STANDARD_BOLT_LENGTHS = [
 function getFinishTokensForAssembly(finish: string): {
   materialTokens?: string[];
   finishTokens?: string[];
+  label: string;
 } {
-  if (finish === "a2") return { materialTokens: ["a2", "а2", "нерж"] };
-  if (finish === "a4") return { materialTokens: ["a4", "а4", "кислот"] };
-  if (finish === "hdg") return { finishTokens: ["hdg", "горяч"] };
-  if (finish === "st") return { finishTokens: ["st", "окс"] };
-  return { finishTokens: ["zn", "цинк"] };
+  if (finish === "a2") return { materialTokens: ["a2", "а2", "нерж"], label: "нерж. А2" };
+  if (finish === "a4") return { materialTokens: ["a4", "а4", "кислот"], label: "нерж. А4" };
+  if (finish === "hdg") return { finishTokens: ["hdg", "горяч"], label: "горячий цинк (HDG)" };
+  if (finish === "st") return { finishTokens: ["st", "окс"], label: "сталь б/п (St)" };
+  return { finishTokens: ["zn", "цинк"], label: "цинк (Zn)" };
+}
+
+/**
+ * Отсеивает крепёж с мелким шагом резьбы (М16х1,5, М12х1,25) и левой резьбой (LH),
+ * чтобы не скомплектовать несовместимую пару к основному шагу.
+ */
+function isCoarseRightHandThread(p: PublicProductDTO): boolean {
+  const n = p.name.toLowerCase();
+  if (/\blh\b|лев(?:ая|ой|ую)|мелк(?:ий|им|ого)\s+шаг/i.test(n)) {
+    return false;
+  }
+  // Для гаек (lengthMm отсутствует) выражение вроде "М16х1,5" или "М12x1.25" означает мелкий шаг
+  if (!p.lengthMm && /[mм]\d+\s*[xх]\s*\d+(?:[.,]\d+)?/i.test(n)) {
+    return false;
+  }
+  // Для болтов/шпилек: "М16х1,5х60" или "М12x1.25x50" — тройное измерение с мелким шагом
+  if (/[mм]\d+\s*[xх]\s*[0-3](?:[.,]\d+)?\s*[xх]\s*\d+/i.test(n)) {
+    return false;
+  }
+  return true;
+}
+
+function sortCandidatesForAssembly(
+  items: PublicProductDTO[],
+  targetLengthMm?: number
+): PublicProductDTO[] {
+  return items.filter(isCoarseRightHandThread).sort((a, b) => {
+    if (typeof targetLengthMm === "number") {
+      const da = Math.abs((a.lengthMm ?? 9999) - targetLengthMm);
+      const db = Math.abs((b.lengthMm ?? 9999) - targetLengthMm);
+      if (Math.abs(da - db) > 0.1) return da - db;
+    }
+    const pa = a.pricePerPieceRub > 0 ? a.pricePerPieceRub : a.pricePerPackRub;
+    const pb = b.pricePerPieceRub > 0 ? b.pricePerPieceRub : b.pricePerPackRub;
+    return pa - pb;
+  });
 }
 
 function findBestMatch(params: {
@@ -54,47 +92,144 @@ function findBestMatch(params: {
   lengthMax?: number;
   finish: string;
   strengthClass?: string;
-}): PublicProductDTO | null {
-  const fTokens = getFinishTokensForAssembly(params.finish);
-  const exact = searchPublicProductsAdvanced({
-    standardQuery: params.standardQuery,
-    diameter: params.diameter,
-    lengthMin: params.lengthMin,
-    lengthMax: params.lengthMax,
-    strengthClass:
-      params.finish === "a2" || params.finish === "a4"
-        ? undefined
-        : params.strengthClass,
-    materialTokens: fTokens.materialTokens,
-    finishTokens: fTokens.finishTokens,
-    sortBy: "price_asc",
-    limit: 5,
-  });
-  if (exact.length > 0) return exact[0];
+}): { product: PublicProductDTO | null; mismatchNote: string | null } {
+  const fInfo = getFinishTokensForAssembly(params.finish);
+  const isStainless = params.finish === "a2" || params.finish === "a4";
 
-  // Мягкий фолбэк без ограничения класса прочности (например для шайб/гаек)
-  const soft = searchPublicProductsAdvanced({
-    standardQuery: params.standardQuery,
-    diameter: params.diameter,
-    lengthMin: params.lengthMin,
-    lengthMax: params.lengthMax,
-    materialTokens: fTokens.materialTokens,
-    finishTokens: fTokens.finishTokens,
-    sortBy: "price_asc",
-    limit: 5,
-  });
-  if (soft.length > 0) return soft[0];
+  // 1. Точное совпадение: стандарт + диаметр + длина + покрытие/материал + прочность
+  const exact = sortCandidatesForAssembly(
+    searchPublicProductsAdvanced({
+      standardQuery: params.standardQuery,
+      diameter: params.diameter,
+      lengthMin: params.lengthMin,
+      lengthMax: params.lengthMax,
+      strengthClass: isStainless ? undefined : params.strengthClass,
+      materialTokens: fInfo.materialTokens,
+      finishTokens: fInfo.finishTokens,
+      sortBy: "size_asc",
+      limit: 30,
+    }),
+    params.lengthMin
+  );
+  if (exact.length > 0) {
+    const picked = exact[0];
+    if (
+      params.lengthMin &&
+      picked.lengthMm &&
+      picked.lengthMm > params.lengthMin
+    ) {
+      return {
+        product: picked,
+        mismatchNote: `Ближайшая длина в наличии: ${picked.lengthMm} мм`,
+      };
+    }
+    return { product: picked, mismatchNote: null };
+  }
 
-  // Фолбэк только по стандарту и размеру
-  const bare = searchPublicProductsAdvanced({
-    standardQuery: params.standardQuery,
-    diameter: params.diameter,
-    lengthMin: params.lengthMin,
-    lengthMax: params.lengthMax,
-    sortBy: "price_asc",
-    limit: 3,
-  });
-  return bare[0] ?? null;
+  // 2. Мягкий фолбэк в том же материале/покрытии без ограничения класса прочности (для шайб/гаек/болтов 5.8 вместо 8.8)
+  const soft = sortCandidatesForAssembly(
+    searchPublicProductsAdvanced({
+      standardQuery: params.standardQuery,
+      diameter: params.diameter,
+      lengthMin: params.lengthMin,
+      lengthMax: params.lengthMax,
+      materialTokens: fInfo.materialTokens,
+      finishTokens: fInfo.finishTokens,
+      sortBy: "size_asc",
+      limit: 30,
+    }),
+    params.lengthMin
+  );
+  if (soft.length > 0) {
+    const picked = soft[0];
+    const reqSc = params.strengthClass;
+    const gotSc = picked.strengthClass;
+    const scMismatch =
+      !isStainless &&
+      reqSc &&
+      gotSc &&
+      gotSc !== reqSc &&
+      !(reqSc === "8.8" && gotSc === "8") &&
+      !(reqSc === "10.9" && gotSc === "10") &&
+      !(reqSc === "12.9" && gotSc === "12") &&
+      !(reqSc === "5.8" && gotSc === "5");
+    return {
+      product: picked,
+      mismatchNote: scMismatch
+        ? `Внимание: кл. прочности ${gotSc} вместо запрошенного ${reqSc}`
+        : null,
+    };
+  }
+
+  // 3. Строгий запрет смешивания нержавейки (А2/А4) с обычной/оцинкованной сталью (гальваническая пара!)
+  if (isStainless) {
+    const altStainless = params.finish === "a2" ? "a4" : "a2";
+    const altInfo = getFinishTokensForAssembly(altStainless);
+    const altMatches = sortCandidatesForAssembly(
+      searchPublicProductsAdvanced({
+        standardQuery: params.standardQuery,
+        diameter: params.diameter,
+        lengthMin: params.lengthMin,
+        lengthMax: params.lengthMax,
+        materialTokens: altInfo.materialTokens,
+        sortBy: "size_asc",
+        limit: 25,
+      }),
+      params.lengthMin
+    );
+    if (altMatches.length > 0) {
+      return {
+        product: altMatches[0],
+        mismatchNote: `Замена внутри нерж.: ${altInfo.label} (нет ${fInfo.label})`,
+      };
+    }
+    return { product: null, mismatchNote: null };
+  }
+
+  // 4. Для HDG (горячий цинк) — безопасный фолбэк сначала на обычный цинк (Zn), а не на чёрную сталь
+  if (params.finish === "hdg") {
+    const znMatches = sortCandidatesForAssembly(
+      searchPublicProductsAdvanced({
+        standardQuery: params.standardQuery,
+        diameter: params.diameter,
+        lengthMin: params.lengthMin,
+        lengthMax: params.lengthMax,
+        strengthClass: params.strengthClass,
+        finishTokens: ["zn", "цинк"],
+        sortBy: "size_asc",
+        limit: 25,
+      }),
+      params.lengthMin
+    );
+    if (znMatches.length > 0) {
+      return {
+        product: znMatches[0],
+        mismatchNote: "Нет в горячем цинке (HDG) — подобран электроцинк (Zn)",
+      };
+    }
+  }
+
+  // 5. Фолбэк только по стандарту и размеру с обязательным предупреждением о замене покрытия/прочности
+  const bare = sortCandidatesForAssembly(
+    searchPublicProductsAdvanced({
+      standardQuery: params.standardQuery,
+      diameter: params.diameter,
+      lengthMin: params.lengthMin,
+      lengthMax: params.lengthMax,
+      sortBy: "size_asc",
+      limit: 25,
+    }),
+    params.lengthMin
+  );
+  if (bare.length > 0) {
+    const picked = bare[0];
+    return {
+      product: picked,
+      mismatchNote: `Аналог без точного совпадения (${picked.strengthClass ? `кл. ${picked.strengthClass}, ` : ""}${picked.coating || picked.material || "St"})`,
+    };
+  }
+
+  return { product: null, mismatchNote: null };
 }
 
 export async function GET(request: NextRequest) {
@@ -106,10 +241,37 @@ export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
   const mode = sp.get("mode") || "search";
 
+  if (mode === "cascade") {
+    const categorySlug = sp.get("categorySlug") || undefined;
+    const standardCode = sp.get("standardCode") || undefined;
+    const diameter = sp.get("diameter") || undefined;
+    const lengthMmRaw = sp.get("lengthMm");
+    const lengthMm = lengthMmRaw ? Number.parseFloat(lengthMmRaw) : undefined;
+
+    const options = getCalculatorCascadeOptions({
+      categorySlug,
+      standardCode,
+      diameter,
+    });
+
+    const items = searchPublicProductsAdvanced({
+      categorySlug: categorySlug && categorySlug !== "all" ? categorySlug : undefined,
+      standardQuery: standardCode && standardCode !== "all" ? standardCode : undefined,
+      diameter: diameter && diameter !== "all" ? diameter : undefined,
+      exactLengthMm:
+        lengthMm && Number.isFinite(lengthMm) && lengthMm > 0
+          ? lengthMm
+          : undefined,
+      sortBy: "size_asc",
+      limit: 20,
+    }).filter((p) => p.weightPer1000Kg > 0 || p.pieceWeightKg > 0);
+
+    return NextResponse.json({ options, items });
+  }
+
   if (mode === "search") {
     const q = (sp.get("q") || "").trim();
     if (!q) {
-      // Возвращаем популярные позиции с точным весом
       const popular = searchPublicProductsAdvanced({
         q: "DIN 933 М12",
         limit: 8,
@@ -142,7 +304,6 @@ export async function GET(request: NextRequest) {
   );
   const includeSpringWasher = sp.get("springWasher") === "1";
 
-  // Расчёт необходимой длины болта: толщина пакета + шайбы + гайка + выход резьбы (3 шага, мин. 4 мм)
   const washersTotal =
     flatWashersPerNode * spec.flatWasherThicknessMm +
     (includeSpringWasher ? spec.springWasherThicknessMm : 0);
@@ -155,40 +316,62 @@ export async function GET(request: NextRequest) {
     STANDARD_BOLT_LENGTHS.find((l) => l >= requiredMinLengthMm) ??
     Math.ceil(requiredMinLengthMm / 10) * 10;
 
-  const bolt = findBestMatch({
+  const lengthWindow = recommendedLengthMm >= 100 ? 40 : 25;
+
+  let boltRes = findBestMatch({
     standardQuery: boltStd,
     diameter: diaRaw,
     lengthMin: recommendedLengthMm,
-    lengthMax: recommendedLengthMm + 10,
+    lengthMax: recommendedLengthMm + lengthWindow,
     finish,
     strengthClass,
   });
 
-  const nut = includeNut
+  // Автопереход DIN 933 -> DIN 931 на длинных болтах, если полная резьба не выпускается в этой длине
+  if (!boltRes.product && boltStd.toUpperCase() === "DIN 933") {
+    const fallback931 = findBestMatch({
+      standardQuery: "DIN 931",
+      diameter: diaRaw,
+      lengthMin: recommendedLengthMm,
+      lengthMax: recommendedLengthMm + lengthWindow,
+      finish,
+      strengthClass,
+    });
+    if (fallback931.product) {
+      boltRes = {
+        product: fallback931.product,
+        mismatchNote: fallback931.mismatchNote
+          ? `Переход на DIN 931 (неполная резьба); ${fallback931.mismatchNote}`
+          : "Для такой длины подобран DIN 931 (неполная резьба)",
+      };
+    }
+  }
+
+  const nutRes = includeNut
     ? findBestMatch({
         standardQuery: nutStd,
         diameter: diaRaw,
         finish,
         strengthClass,
       })
-    : null;
+    : { product: null, mismatchNote: null };
 
-  const flatWasher =
+  const flatWasherRes =
     flatWashersPerNode > 0
       ? findBestMatch({
           standardQuery: "DIN 125",
           diameter: diaRaw,
           finish,
         })
-      : null;
+      : { product: null, mismatchNote: null };
 
-  const springWasher = includeSpringWasher
+  const springWasherRes = includeSpringWasher
     ? findBestMatch({
         standardQuery: "DIN 127",
         diameter: diaRaw,
         finish,
       })
-    : null;
+    : { product: null, mismatchNote: null };
 
   const torqueNm =
     finish === "a2" || finish === "a4"
@@ -196,6 +379,12 @@ export async function GET(request: NextRequest) {
       : strengthClass === "10.9" || strengthClass === "12.9"
         ? spec.torque109Nm
         : spec.torque88Nm;
+
+  const missingRoles: string[] = [];
+  if (!boltRes.product) missingRoles.push(`Болт ${boltStd} ${diaRaw}×${recommendedLengthMm}`);
+  if (includeNut && !nutRes.product) missingRoles.push(`Гайка ${nutStd} ${diaRaw}`);
+  if (flatWashersPerNode > 0 && !flatWasherRes.product) missingRoles.push(`Шайба DIN 125 ${diaRaw}`);
+  if (includeSpringWasher && !springWasherRes.product) missingRoles.push(`Гровер DIN 127 ${diaRaw}`);
 
   return NextResponse.json({
     engineering: {
@@ -207,21 +396,38 @@ export async function GET(request: NextRequest) {
       pitchMm: spec.pitchMm,
       torqueNm,
     },
+    missingRoles,
     components: [
-      bolt ? { role: "Болт", qtyPerNode: 1, product: bolt } : null,
-      nut ? { role: "Гайка", qtyPerNode: 1, product: nut } : null,
-      flatWasher
+      boltRes.product
+        ? {
+            role: "Болт",
+            qtyPerNode: 1,
+            product: boltRes.product,
+            mismatchNote: boltRes.mismatchNote,
+          }
+        : null,
+      nutRes.product
+        ? {
+            role: "Гайка",
+            qtyPerNode: 1,
+            product: nutRes.product,
+            mismatchNote: nutRes.mismatchNote,
+          }
+        : null,
+      flatWasherRes.product
         ? {
             role: "Шайба плоская",
             qtyPerNode: flatWashersPerNode,
-            product: flatWasher,
+            product: flatWasherRes.product,
+            mismatchNote: flatWasherRes.mismatchNote,
           }
         : null,
-      springWasher
+      springWasherRes.product
         ? {
             role: "Шайба пружинная (гровер)",
             qtyPerNode: 1,
-            product: springWasher,
+            product: springWasherRes.product,
+            mismatchNote: springWasherRes.mismatchNote,
           }
         : null,
     ].filter(Boolean),

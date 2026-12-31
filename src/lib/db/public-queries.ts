@@ -558,6 +558,7 @@ function buildSearchWhereClause(
     }
   }
 
+  // Стандарт (DIN / ISO / ГОСТ): учитываем, что SQLite LOWER() не переводит кириллицу в нижний регистр
   if (params.standardQuery && params.standardQuery.trim().length > 0) {
     const cleanStd = params.standardQuery
       .trim()
@@ -568,14 +569,14 @@ function buildSearchWhereClause(
     if (exactStdMatch) {
       const phrase = exactStdMatch[0].toLowerCase();
       where.push(
-        "(LOWER(COALESCE(s.code, '')) = ? OR LOWER(COALESCE(s.code, '')) LIKE ? OR (' ' || LOWER(p.name) || ' ') LIKE ? OR (' ' || LOWER(p.name) || ' ') LIKE ?)"
+        "(REPLACE(LOWER(COALESCE(s.code, '')), 'ГОСТ', 'гост') = ? OR REPLACE(LOWER(COALESCE(s.code, '')), 'ГОСТ', 'гост') LIKE ? OR (' ' || p.search_text || ' ') LIKE ? OR (' ' || p.search_text || ' ') LIKE ?)"
       );
       args.push(phrase, `${phrase}-%`, `% ${phrase} %`, `% ${phrase}-%`);
     } else {
       const stdTokens = cleanStd.split(/\s+/).filter(Boolean).slice(0, 5);
       for (const tok of stdTokens) {
         where.push(
-          "(LOWER(p.name) LIKE ? OR LOWER(COALESCE(s.code, '')) LIKE ?)"
+          "(p.search_text LIKE ? OR REPLACE(LOWER(COALESCE(s.code, '')), 'ГОСТ', 'гост') LIKE ?)"
         );
         const pat = `%${tok}%`;
         args.push(pat, pat);
@@ -618,10 +619,37 @@ function buildSearchWhereClause(
   }
 
   if (params.q && params.q.trim().length > 0) {
-    const tokens = normalizeSearchQuery(params.q);
+    const rawTokens = normalizeSearchQuery(params.q);
+    // Если размер введён раздельно ("шпилька м12 1000"), склеиваем пару в "m12x1000" для FTS и точного фильтра
+    const sizeCandidate = extractSizeCandidate(rawTokens);
+    const ftsTokens: string[] = [];
+    for (let idx = 0; idx < rawTokens.length; idx++) {
+      const cur = rawTokens[idx];
+      const next = idx + 1 < rawTokens.length ? rawTokens[idx + 1] : "";
+      const prev = idx > 0 ? rawTokens[idx - 1] : "";
+      const dMatch = cur.match(/^m(\d+(?:[.,]\d+)?)$/i);
+      const lMatch = next.match(/^(\d+(?:[.,]\d+)?)$/);
+      if (dMatch && lMatch && prev !== "din" && prev !== "iso" && prev !== "гост") {
+        ftsTokens.push(`m${dMatch[1].replace(",", ".")}x${lMatch[1].replace(",", ".")}`);
+        idx += 1;
+        continue;
+      }
+      ftsTokens.push(cur);
+    }
+
+    if (sizeCandidate) {
+      const lenNum = Number.parseFloat(sizeCandidate.l);
+      if (Number.isFinite(lenNum) && lenNum > 0) {
+        where.push(
+          "(UPPER(COALESCE(p.diameter, '')) IN (UPPER(?), UPPER(?)) AND ABS(COALESCE(p.length_mm, -1) - ?) < 0.05)"
+        );
+        args.push(`M${sizeCandidate.d}`, sizeCandidate.d, lenNum);
+      }
+    }
+
     const db = getDb();
     const ftsQuery = isProductsFtsReady(db)
-      ? buildFtsMatchQuery(tokens, lookupExactStandardVariants, expandTokenSynonyms)
+      ? buildFtsMatchQuery(ftsTokens, lookupExactStandardVariants, expandTokenSynonyms)
       : null;
 
     if (ftsQuery) {
@@ -630,15 +658,15 @@ function buildSearchWhereClause(
       );
       args.push(ftsQuery);
     } else {
-      for (let i = 0; i < tokens.length; i++) {
-        const token = tokens[i];
+      for (let i = 0; i < ftsTokens.length; i++) {
+        const token = ftsTokens[i];
         // Пара "DIN / ISO / ГОСТ <номер>" ищет строго запрошенный стандарт без смешивания DIN и ГОСТ (#13)
         if (
           (token === "din" || token === "iso" || token === "гост") &&
-          i + 1 < tokens.length &&
-          /^\d[\d.-]*$/.test(tokens[i + 1])
+          i + 1 < ftsTokens.length &&
+          /^\d[\d.-]*$/.test(ftsTokens[i + 1])
         ) {
-          const stdPhrase = `${token} ${tokens[i + 1]}`;
+          const stdPhrase = `${token} ${ftsTokens[i + 1]}`;
           const stdVariants = lookupExactStandardVariants(stdPhrase);
           const stdOrParts: string[] = [];
           for (const v of stdVariants) {
@@ -737,15 +765,33 @@ export function searchPublicProductsAdvanced(
   const stdPhrase = params.q ? extractStandardPhrase(params.q) : null;
   const qTokens = params.q ? normalizeSearchQuery(params.q) : [];
   const sizePair = extractSizeCandidate(qTokens);
+
+  // Определяем одиночный диаметр в запросе ("шайба 12", "гайка м16"), не являющийся номером стандарта
+  let singleDiaCandidate: string | null = null;
+  if (!sizePair) {
+    for (let i = 0; i < qTokens.length; i++) {
+      const prev = i > 0 ? qTokens[i - 1] : "";
+      if (prev === "din" || prev === "iso" || prev === "гост") continue;
+      const m = qTokens[i].match(/^m?(\d+(?:[.,]\d+)?)$/i);
+      if (m) {
+        const num = Number.parseFloat(m[1].replace(",", "."));
+        if (Number.isFinite(num) && num >= 2 && num <= 100) {
+          singleDiaCandidate = `M${m[1].replace(",", ".")}`;
+          break;
+        }
+      }
+    }
+  }
+
   const orderParts: string[] = [];
   const orderArgs: unknown[] = [];
 
   if (stdPhrase) {
     orderParts.push(`
       CASE
-        WHEN LOWER(COALESCE(s.code, '')) = ? THEN 0
-        WHEN LOWER(COALESCE(s.code, '')) LIKE ? THEN 1
-        WHEN LOWER(p.name) LIKE ? THEN 2
+        WHEN REPLACE(LOWER(COALESCE(s.code, '')), 'ГОСТ', 'гост') = ? THEN 0
+        WHEN REPLACE(LOWER(COALESCE(s.code, '')), 'ГОСТ', 'гост') LIKE ? THEN 1
+        WHEN p.search_text LIKE ? THEN 2
         ELSE 3
       END ASC
     `);
@@ -764,7 +810,33 @@ export function searchPublicProductsAdvanced(
       `);
       orderArgs.push(`M${sizePair.d}`, sizePair.d, lenNum, `%${sizePair.d}x${sizePair.l}%`);
     }
+  } else if (singleDiaCandidate) {
+    // Приоритет точного диаметра ("шайба 12" -> М12 выше чем М8 с покрытием "12 мкм")
+    orderParts.push(`
+      CASE
+        WHEN UPPER(COALESCE(p.diameter, '')) IN (UPPER(?), UPPER(?)) THEN 0
+        ELSE 1
+      END ASC
+    `);
+    orderArgs.push(singleDiaCandidate, singleDiaCandidate.replace(/^M/i, ""));
   }
+
+  // Когда стандарт явно не задан, базовые ходовые стандарты идут выше узкоспециализированной экзотики
+  const commonStdPrioritySql = `
+    CASE
+      WHEN UPPER(COALESCE(s.code, '')) IN (
+        'DIN 933', 'DIN 931', 'ГОСТ 7798-70', 'ГОСТ 7805-70',
+        'DIN 934', 'ГОСТ 5915-70',
+        'DIN 125', 'ГОСТ 11371-78', 'DIN 127', 'ГОСТ 6402-70',
+        'DIN 975', 'DIN 912', 'DIN 7985', 'DIN 965'
+      ) THEN 0
+      WHEN UPPER(COALESCE(s.code, '')) IN (
+        'DIN 9021', 'DIN 985', 'DIN 6921', 'DIN 6923', 'DIN 603',
+        'DIN 7991', 'DIN 7380', 'DIN 976', 'ГОСТ Р 52644-2006'
+      ) THEN 1
+      ELSE 2
+    END ASC
+  `;
 
   const sortMode: CatalogSortBy = params.sortBy ?? "size_asc";
   if (sortMode === "stock_first") {
@@ -772,10 +844,12 @@ export function searchPublicProductsAdvanced(
       "CASE WHEN lomonosovQty > 0 THEN 0 ELSE 1 END ASC",
       "CASE WHEN p.diameter_mm IS NOT NULL THEN 0 ELSE 1 END ASC",
       "p.diameter_mm ASC",
-      "COALESCE(p.length_mm, 0) ASC",
-      "COALESCE(s.code, '') ASC",
-      "p.price_per_piece_rub ASC"
+      "COALESCE(p.length_mm, 0) ASC"
     );
+    if (!stdPhrase && !params.standardQuery) {
+      orderParts.push(commonStdPrioritySql);
+    }
+    orderParts.push("COALESCE(s.code, '') ASC", "p.price_per_piece_rub ASC");
   } else if (sortMode === "price_asc") {
     orderParts.push(
       "CASE WHEN p.price_per_piece_rub > 0 THEN p.price_per_piece_rub ELSE p.price_per_pack_rub / MAX(1, COALESCE(p.pack_pieces, 1)) END ASC",
@@ -788,7 +862,12 @@ export function searchPublicProductsAdvanced(
     orderParts.push(
       "CASE WHEN p.diameter_mm IS NOT NULL THEN 0 ELSE 1 END ASC",
       "p.diameter_mm ASC",
-      "COALESCE(p.length_mm, 0) ASC",
+      "COALESCE(p.length_mm, 0) ASC"
+    );
+    if (!stdPhrase && !params.standardQuery) {
+      orderParts.push(commonStdPrioritySql);
+    }
+    orderParts.push(
       "COALESCE(s.code, '') ASC",
       "CASE WHEN lomonosovQty > 0 THEN 0 ELSE 1 END ASC",
       "p.price_per_piece_rub ASC"
@@ -1236,4 +1315,95 @@ export function getPublicProductBySlug(slug: string): PublicProductDTO | null {
     .get(slug) as RawProductRow | undefined;
 
   return row ? mapProductRow(row) : null;
+}
+
+export interface CalculatorCascadeOptionsDTO {
+  categories: PublicCategoryDTO[];
+  standards: string[];
+  diameters: string[];
+  lengths: number[];
+}
+
+/**
+ * Каскадные опции для инженерного калькулятора (Категория -> Стандарт -> Диаметр -> Длина).
+ */
+export function getCalculatorCascadeOptions(params: {
+  categorySlug?: string;
+  standardCode?: string;
+  diameter?: string;
+}): CalculatorCascadeOptionsDTO {
+  const db = getDb();
+  const categories = getPublicCategories().slice(0, 20);
+
+  const stdWhere: string[] = [
+    "p.is_active = 1",
+    "p.is_frozen = 0",
+    "p.price_per_pack_rub > 0",
+    "s.code IS NOT NULL",
+    "TRIM(s.code) != ''",
+  ];
+  const stdArgs: unknown[] = [];
+  if (params.categorySlug && params.categorySlug !== "all") {
+    stdWhere.push("c.slug = ?");
+    stdArgs.push(params.categorySlug);
+  }
+
+  const stdRows = db
+    .prepare(
+      `SELECT s.code AS code, COUNT(*) AS cnt
+       FROM products p
+       LEFT JOIN categories c ON c.id = p.category_id
+       LEFT JOIN standards s ON s.id = p.standard_id
+       WHERE ${stdWhere.join(" AND ")}
+       GROUP BY s.code
+       ORDER BY cnt DESC, s.code ASC
+       LIMIT 60`
+    )
+    .all(...stdArgs) as Array<{ code: string; cnt: number }>;
+
+  const diameters = getAvailableDiameters({
+    categorySlug: params.categorySlug && params.categorySlug !== "all" ? params.categorySlug : undefined,
+    standardQuery: params.standardCode && params.standardCode !== "all" ? params.standardCode : undefined,
+  });
+
+  const lenWhere: string[] = [
+    "p.is_active = 1",
+    "p.is_frozen = 0",
+    "p.price_per_pack_rub > 0",
+    "p.length_mm IS NOT NULL",
+    "p.length_mm > 0",
+  ];
+  const lenArgs: unknown[] = [];
+  if (params.categorySlug && params.categorySlug !== "all") {
+    lenWhere.push("c.slug = ?");
+    lenArgs.push(params.categorySlug);
+  }
+  if (params.standardCode && params.standardCode !== "all") {
+    lenWhere.push("REPLACE(LOWER(COALESCE(s.code, '')), 'ГОСТ', 'гост') = ?");
+    lenArgs.push(params.standardCode.trim().toLowerCase());
+  }
+  if (params.diameter && params.diameter !== "all") {
+    const cleanDia = params.diameter.trim().replace(/^[MМ]/i, "");
+    lenWhere.push("(UPPER(p.diameter) = UPPER(?) OR UPPER(p.diameter) = UPPER(?))");
+    lenArgs.push(`M${cleanDia}`, cleanDia);
+  }
+
+  const lenRows = db
+    .prepare(
+      `SELECT DISTINCT p.length_mm AS len
+       FROM products p
+       LEFT JOIN categories c ON c.id = p.category_id
+       LEFT JOIN standards s ON s.id = p.standard_id
+       WHERE ${lenWhere.join(" AND ")}
+       ORDER BY p.length_mm ASC
+       LIMIT 60`
+    )
+    .all(...lenArgs) as Array<{ len: number }>;
+
+  return {
+    categories,
+    standards: stdRows.map((r) => r.code),
+    diameters,
+    lengths: lenRows.map((r) => r.len),
+  };
 }

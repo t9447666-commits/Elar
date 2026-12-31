@@ -11,6 +11,7 @@ interface AssemblyComponent {
   role: string;
   qtyPerNode: number;
   product: PublicProductDTO;
+  mismatchNote?: string | null;
 }
 
 interface AssemblyResponse {
@@ -23,7 +24,19 @@ interface AssemblyResponse {
     pitchMm: number;
     torqueNm: number;
   };
+  missingRoles?: string[];
   components: AssemblyComponent[];
+}
+
+interface CascadeOptions {
+  categories: Array<{ id: number; slug: string; name: string; productCount: number }>;
+  standards: string[];
+  diameters: string[];
+  lengths: number[];
+}
+
+function formatWeight1000(w: number): string {
+  return w < 10 ? w.toFixed(3) : w.toFixed(2);
 }
 
 function formatRub(val: number): string {
@@ -97,6 +110,18 @@ export default function WeightCalculator() {
   );
   const [weightInput, setWeightInput] = useState("1000");
 
+  // Каскадный подбор: Категория -> Стандарт -> Диаметр -> Длина
+  const [cascadeCat, setCascadeCat] = useState("all");
+  const [cascadeStd, setCascadeStd] = useState("all");
+  const [cascadeDia, setCascadeDia] = useState("all");
+  const [cascadeLen, setCascadeLen] = useState("all");
+  const [cascadeOpts, setCascadeOpts] = useState<CascadeOptions>({
+    categories: [],
+    standards: [],
+    diameters: [],
+    lengths: [],
+  });
+
   // --- Вкладка 2: Конструктор болтового узла ---
   const [asmDiameter, setAsmDiameter] = useState("M12");
   const [asmGripMm, setAsmGripMm] = useState("30");
@@ -112,8 +137,49 @@ export default function WeightCalculator() {
 
   const [addedBanner, setAddedBanner] = useState<string | null>(null);
 
-  // Живой поиск позиций для вкладки веса
+  // Загрузка каскадных опций и позиций при изменении фильтров каскада
+  const isCascadeActive =
+    cascadeCat !== "all" ||
+    cascadeStd !== "all" ||
+    cascadeDia !== "all" ||
+    cascadeLen !== "all";
+
   useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const sp = new URLSearchParams({ mode: "cascade" });
+        if (cascadeCat !== "all") sp.set("categorySlug", cascadeCat);
+        if (cascadeStd !== "all") sp.set("standardCode", cascadeStd);
+        if (cascadeDia !== "all") sp.set("diameter", cascadeDia);
+        if (cascadeLen !== "all") sp.set("lengthMm", cascadeLen);
+
+        const res = await fetchWithShield(`/api/catalog/calculator?${sp.toString()}`, {
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          options?: CascadeOptions;
+          items?: PublicProductDTO[];
+        };
+        if (data.options) setCascadeOpts(data.options);
+        if (isCascadeActive && data.items) {
+          setSearchResults(data.items);
+          setSelectedProd(data.items[0] ?? null);
+        }
+      } catch {
+        // ignore abort
+      }
+    }, 120);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [cascadeCat, cascadeStd, cascadeDia, cascadeLen, isCascadeActive]);
+
+  // Живой поиск позиций для вкладки веса (когда каскад не перекрывает поиск)
+  useEffect(() => {
+    if (isCascadeActive) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
@@ -135,7 +201,7 @@ export default function WeightCalculator() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [searchQ]);
+  }, [searchQ, isCascadeActive]);
 
   // Автоматический расчёт болтового узла при изменении параметров
   useEffect(() => {
@@ -566,6 +632,11 @@ export default function WeightCalculator() {
                             >
                               {comp.product.name}
                             </Link>
+                            {comp.mismatchNote && (
+                              <div className="inline-block mt-0.5 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-[11px] font-mono text-amber-800">
+                                ⚠ {comp.mismatchNote}
+                              </div>
+                            )}
                           </div>
                           <div className="text-right font-mono tabular-nums shrink-0">
                             <div className="font-bold text-sm text-[#0f172a]">
@@ -607,6 +678,13 @@ export default function WeightCalculator() {
                       Добавить весь комплект в Ваш заказ →
                     </button>
                   </div>
+
+                  {asmResult.missingRoles && asmResult.missingRoles.length > 0 && (
+                    <div className="rounded-lg bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs font-mono text-amber-900">
+                      Не найдено в выбранном исполнении (не подмешиваем несовместимый металл):{" "}
+                      <strong>{asmResult.missingRoles.join(", ")}</strong>
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -617,10 +695,10 @@ export default function WeightCalculator() {
       {/* РЕЖИМ 2: КАЛЬКУЛЯТОР ВЕСА И СТОИМОСТИ ШТ <-> КГ */}
       {activeTab === "weight" && (
         <div className="rounded-xl bg-white border border-slate-200 p-5 sm:p-6 space-y-5 shadow-xs">
-          <div className="space-y-2">
+          <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-mono font-bold text-slate-600 uppercase">
-                1. Найдите крепёж в каталоге (вес 1000 шт. и цена подставятся сами)
+                1. Подберите крепёж из каталога (списком или поиском)
               </span>
               <div className="flex flex-wrap gap-1.5">
                 {QUICK_WEIGHT_PRESETS.map((preset) => (
@@ -628,6 +706,10 @@ export default function WeightCalculator() {
                     key={preset}
                     type="button"
                     onClick={() => {
+                      setCascadeCat("all");
+                      setCascadeStd("all");
+                      setCascadeDia("all");
+                      setCascadeLen("all");
                       setSearchQ(preset);
                       setSelectedProd(null);
                     }}
@@ -639,14 +721,100 @@ export default function WeightCalculator() {
               </div>
             </div>
 
+            {/* Каскадный выбор: Тип -> Стандарт -> Диаметр -> Длина */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <label className="block space-y-1">
+                <span className="text-[11px] font-mono text-slate-500">Категория</span>
+                <select
+                  value={cascadeCat}
+                  onChange={(e) => {
+                    setCascadeCat(e.target.value);
+                    setCascadeStd("all");
+                    setCascadeDia("all");
+                    setCascadeLen("all");
+                  }}
+                  className="w-full px-2 py-1.5 rounded border border-slate-300 bg-white text-xs font-mono"
+                >
+                  <option value="all">Все категории</option>
+                  {cascadeOpts.categories.map((c) => (
+                    <option key={c.slug} value={c.slug}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-mono text-slate-500">Стандарт</span>
+                <select
+                  value={cascadeStd}
+                  onChange={(e) => {
+                    setCascadeStd(e.target.value);
+                    setCascadeDia("all");
+                    setCascadeLen("all");
+                  }}
+                  className="w-full px-2 py-1.5 rounded border border-slate-300 bg-white text-xs font-mono"
+                >
+                  <option value="all">Любой стандарт</option>
+                  {cascadeOpts.standards.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-mono text-slate-500">Диаметр</span>
+                <select
+                  value={cascadeDia}
+                  onChange={(e) => {
+                    setCascadeDia(e.target.value);
+                    setCascadeLen("all");
+                  }}
+                  className="w-full px-2 py-1.5 rounded border border-slate-300 bg-white text-xs font-mono"
+                >
+                  <option value="all">Любой Ø</option>
+                  {cascadeOpts.diameters.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-mono text-slate-500">Длина (мм)</span>
+                <select
+                  value={cascadeLen}
+                  onChange={(e) => setCascadeLen(e.target.value)}
+                  disabled={cascadeOpts.lengths.length === 0}
+                  className="w-full px-2 py-1.5 rounded border border-slate-300 bg-white text-xs font-mono disabled:opacity-50"
+                >
+                  <option value="all">
+                    {cascadeOpts.lengths.length === 0 ? "Без длины" : "Любая длина"}
+                  </option>
+                  {cascadeOpts.lengths.map((len) => (
+                    <option key={len} value={String(len)}>
+                      {len} мм
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
             <input
               type="text"
               value={searchQ}
               onChange={(e) => {
+                setCascadeCat("all");
+                setCascadeStd("all");
+                setCascadeDia("all");
+                setCascadeLen("all");
                 setSearchQ(e.target.value);
                 setSelectedProd(null);
               }}
-              placeholder="Начните вводить стандарт и размер: DIN 933 М12х50, гайка DIN 934 М16..."
+              placeholder="Или введите текстом: DIN 933 М12х50, гайка DIN 934 М16, шпилька м12 1000..."
               className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 font-mono text-sm focus:border-[#d97706] focus:outline-none"
             />
 
@@ -674,7 +842,7 @@ export default function WeightCalculator() {
                         <span className="font-mono text-slate-400">#{p.sku}</span>
                       </span>
                       <span className="font-mono shrink-0 text-[#475569]">
-                        {w.toFixed(2)} кг/1000 шт · {formatRub(getPiecePrice(p))} ₽/шт
+                        {formatWeight1000(w)} кг/1000 шт · {formatRub(getPiecePrice(p))} ₽/шт
                       </span>
                     </button>
                   );
@@ -727,9 +895,9 @@ export default function WeightCalculator() {
               </span>
               <input
                 type="number"
-                min={0.01}
-                step="0.01"
-                value={selectedProd ? effectiveW1000.toFixed(2) : manualWeight1000}
+                min={0.001}
+                step="0.001"
+                value={selectedProd ? formatWeight1000(effectiveW1000) : manualWeight1000}
                 onChange={(e) => {
                   setSelectedProd(null);
                   setManualWeight1000(e.target.value);
@@ -749,7 +917,7 @@ export default function WeightCalculator() {
             <div className="rounded-lg bg-slate-50 p-3.5">
               <div className="text-[11px] font-mono text-slate-500">ВЕС ДЛЯ ТК</div>
               <div className="text-lg font-mono font-bold text-[#1d4ed8] mt-0.5">
-                {weightCalc.kg.toFixed(2)} кг
+                {weightCalc.kg < 1 ? weightCalc.kg.toFixed(3) : weightCalc.kg.toFixed(2)} кг
               </div>
             </div>
             <div className="rounded-lg bg-slate-50 p-3.5">

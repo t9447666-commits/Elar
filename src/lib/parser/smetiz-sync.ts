@@ -435,6 +435,9 @@ export async function runSmetizSync(options?: {
           quantityInPackaging: item.quantityInPackaging ?? null,
           countInPackage: item.countInPackage ?? null,
           weightPer1000Kg: item.weight ?? null,
+          name: canon.canonicalName,
+          diameter: parsed.diameter,
+          lengthMm: parsed.lengthMm,
         });
 
         const targetSku = existing?.sku ?? `EL-SM-${item.sku}`;
