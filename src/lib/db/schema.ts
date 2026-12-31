@@ -180,6 +180,7 @@ CREATE TABLE IF NOT EXISTS order_items (
 );
 
 CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id);
+CREATE INDEX IF NOT EXISTS idx_order_items_product ON order_items(product_id);
 
 CREATE TABLE IF NOT EXISTS system_settings (
   key TEXT PRIMARY KEY,
@@ -195,6 +196,8 @@ CREATE TABLE IF NOT EXISTS price_engine_logs (
   details_json TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE INDEX IF NOT EXISTS idx_price_logs_product ON price_engine_logs(product_id);
 
 CREATE TABLE IF NOT EXISTS parser_checkpoints (
   source TEXT PRIMARY KEY,

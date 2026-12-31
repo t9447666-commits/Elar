@@ -51,6 +51,11 @@ interface ProductRow {
 export function runCatalogDeduplication() {
   const db = getDb();
   initializeSchema(db);
+  // Отключаем построчные FTS-триггеры на время пакетной переканонизации и склейки (в конце вызывается полный rebuildProductsFts)
+  db.exec(`
+    DROP TRIGGER IF EXISTS trg_products_fts_au;
+    DROP TRIGGER IF EXISTS trg_products_fts_ad;
+  `);
 
   const beforeTotal = (
     db.prepare("SELECT COUNT(*) AS cnt FROM products").get() as { cnt: number }
